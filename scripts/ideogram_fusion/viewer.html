@@ -628,8 +628,6 @@
             <option value="single">One image</option>
             <option value="dual">Full + face</option>
             <option value="char1">Char 1</option>
-            <option value="char5">Char 5</option>
-            <option value="fireside">Two fireside edits</option>
             <optgroup id="casefilters" label="Individual edits"></optgroup>
           </select>
         </div>
@@ -669,10 +667,7 @@
         <p class="tech">
           Gallery and target gains count cases where guidance raised SFace over the same base render. Only pairs with
           two detected faces count. Portrait comparisons include one additional instruction identifying the second
-          photo. Timing covers one warm render on GPU 0. The standard LoRA used both characters. The fusion test used
-          Char 1 only. Test photos stayed out of training. Each comparison covers edits of the same two characters.
-          Multiple variants share a scene or subject. The Char 5 results for the Char 1 fusion model check transfer to
-          one unseen identity.
+          photo. Timing covers one warm render on GPU 0. Test photos stayed out of training.
         </p>
         <p class="guide" id="sheets" hidden>
           <a href="results-faces.jpg">Faces · seed 1</a> · <a href="results-full.jpg">Full · seed 1</a> ·

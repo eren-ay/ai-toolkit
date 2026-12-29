@@ -43,13 +43,13 @@ class Recipe:
 
 RECIPES = {
     "one": Recipe(),
-    "two": Recipe(chars=(1, 5)),
-    "uniform": Recipe(chars=(1, 5), spatial=False),
-    "reference": Recipe(chars=(1, 5), fusion=True, lora=False),
-    "joint": Recipe(chars=(1, 5), fusion=True),
-    "identity": Recipe(chars=(1, 5), fusion=True, extra=True),
+    "two": Recipe(),
+    "uniform": Recipe(spatial=False),
+    "reference": Recipe(fusion=True, lora=False),
+    "joint": Recipe(fusion=True),
+    "identity": Recipe(fusion=True, extra=True),
     "transfer": Recipe(fusion=True, extra=True),
-    "loraid": Recipe(chars=(1, 5), extra=True),
+    "loraid": Recipe(extra=True),
 }
 
 
@@ -333,7 +333,7 @@ def main():
     parser.add_argument("--steps", type=int, nargs="+", default=[24, 60])
     parser.add_argument("--methods", nargs="+", default=["edit", "compact"])
     parser.add_argument(
-        "--cases", nargs="+", default=["fire", "add", "balcony", "tree"]
+        "--cases", nargs="+", default=["balcony", "cut"]
     )
     parser.add_argument("--offsets", type=int, nargs="+", default=[0])
     parser.add_argument("--out", type=Path, default=DEFAULT)

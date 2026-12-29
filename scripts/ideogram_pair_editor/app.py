@@ -46,7 +46,6 @@ STYLES = {
     "char-2": "3D render",
     "char-3": "Illustration",
     "char-4": "Illustration",
-    "char-5": "Photo",
 }
 UNIT = muse_server.UNIT
 PORT = 8676
@@ -60,7 +59,7 @@ with closing(sqlite3.connect(DB)) as db:
     )
     db.executemany(
         "INSERT OR IGNORE INTO splits VALUES (?,?)",
-        [(d, int(d in ("char-3", "char-5"))) for d in STYLES],
+        [(d, int(d == "char-3")) for d in STYLES],
     )
     sel.init(db)
     db.commit()

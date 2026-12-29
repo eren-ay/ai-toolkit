@@ -15,7 +15,6 @@ from snapshot import DEFAULT
 
 CHOICES = {
     "guided": ("confirm", None),
-    "lora": ("confirm_lora", "uniform/0072.json"),
     "fusion": ("confirm_fusion", "transfer/0024.json"),
     "initial": ("g12", None),
     "large": ("larger_guided", None),
@@ -26,8 +25,8 @@ def arguments(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(
         "--case",
-        choices=["fire", "add", "tree", "street", "plain", "remove", "balcony", "cut"],
-        default="fire",
+        choices=["balcony", "cut"],
+        default="balcony",
     )
     p.add_argument("--mode", choices=list(CHOICES), default="guided")
     p.add_argument("--single", action="store_true", help="Use only the main image")
@@ -82,7 +81,7 @@ def edit_request(a, out=DEFAULT):
     ):
         raise ValueError("Unexpected reference or seed in the saved request")
     if settings["guide"]["strength"] != 0.12 or settings.get("checkpoint") != (
-        {"lora": ["uniform", 72], "fusion": ["transfer", 24]}.get(a.mode)
+        {"fusion": ["transfer", 24]}.get(a.mode)
     ):
         raise ValueError("The saved settings differ from the requested demo")
 

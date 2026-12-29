@@ -130,7 +130,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--cases",
         nargs="+",
-        default=["fire", "add", "balcony", "cut", "street", "tree"],
+        default=["balcony", "cut"],
     )
     parser.add_argument(
         "--methods",

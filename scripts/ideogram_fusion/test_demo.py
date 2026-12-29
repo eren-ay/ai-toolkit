@@ -15,7 +15,7 @@ class ReplayTests(unittest.TestCase):
         (out / "data").mkdir()
         (out / "eval" / "confirm").mkdir(parents=True)
         (out / "cases.json").write_text(
-            json.dumps({"fire": dict(seed=2705, ref="A", anchor="B", target="C")})
+            json.dumps({"balcony": dict(seed=2705, ref="A", anchor="B", target="C")})
         )
         self.views = {
             k: dict(
@@ -31,7 +31,7 @@ class ReplayTests(unittest.TestCase):
             (out / "data" / (k.lower() * 64 + ".png")).touch()
         self.doc = dict(
             request=dict(
-                case="fire",
+                case="balcony",
                 method="compact",
                 seed=2809,
                 width=640,
@@ -40,7 +40,7 @@ class ReplayTests(unittest.TestCase):
             ),
             settings=dict(guide=dict(strength=0.12)),
         )
-        self.file = out / "eval/confirm/fire-compact-2809.json"
+        self.file = out / "eval/confirm/balcony-compact-2809.json"
         self.file.write_text(json.dumps(self.doc))
 
     def test_no_target_file_needed(self):

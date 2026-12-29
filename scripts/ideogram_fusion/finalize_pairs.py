@@ -12,7 +12,6 @@ OVERLAYS = {
     "1_00_ref": "Remove the small WILDSKIRTS.COM watermark at the lower left.",
     "1_01_ref": "Remove the small WILDSKIRTS.COM watermark at the upper left.",
     "1_06_ref": "Remove the small WILDSKIRTS.COM watermark at the upper left.",
-    "5_02_ref": "Remove the thin playback line along the lower edge.",
 }
 # Manual visual corrections, restricted to the extension rows.
 CORRECT = {
@@ -31,20 +30,6 @@ CORRECT = {
     "1_36": {
         1: "Dress her in a pale beige jacket over a black top with her hair in a short brown bob."
     },
-    "5_02": {
-        0: "Stand facing the camera with feet close together. Hold her arms slightly out to either side with elbows bent, lips slightly parted."
-    },
-    "5_03": {
-        1: "Use a dark brown sleeveless dress with a plunging neckline, layered necklaces and long wavy hair swept to one side.",
-        2: "Show a warmly lit room with a striped bedspread at the left and glass panels at the right.",
-        3: "Frame her head and torso at eye level with a little space above her head.",
-    },
-    "5_10": {
-        3: "Frame her from above the head to the knees in warm indoor light, facing the camera."
-    },
-    "5_33": {
-        0: "Face the camera with a slight head tilt and relaxed lips. Keep her hands below the bottom edge."
-    },
 }
 # Same outfit across nearby poses, including photos with tighter framing.
 LOOKS = [
@@ -55,9 +40,6 @@ LOOKS = [
     {"1_26", "1_27"},
     {"1_35", "1_36"},
     {"1_38", "1_39", "1_40", "1_41"},
-    {"5_03", "5_10", "5_11", "5_12", "5_13"},
-    {"5_05", "5_07"},
-    {"5_32", "5_33", "5_35"},
 ]
 UNSAFE = re.compile(
     r"\b(?:different (?:person|woman|girl|identity)|another (?:woman|person|girl)|replace (?:the )?(?:woman|person|face)|(?:delete|remove|erase) (?:her |both |the |left |right )*(?:hands?|arms?(?! (?:band|wrap|warmer))|head|legs?|eyes?|face|body)\b|image\s*(?:[02-9]|1\d)|edit_\d+|target (?:photo|image)|desired (?:photo|image)|photo [2-9]|reference [2-9])|[?{}]",
@@ -121,7 +103,7 @@ def finish(row, base, answer, changes):
         if row["ref"] in OVERLAYS:
             edit.append(
                 dict(
-                    type="text_remove" if src != "5_02" else "spot_change",
+                    type="text_remove",
                     desc=OVERLAYS[row["ref"]],
                 )
             )
@@ -183,7 +165,12 @@ def build(partial=False):
         print(msg[:230])
     if partial:
         return
-    if errors or missing or set(counts.values()) != {12} or summary["views"] != 432:
+    if (
+        errors
+        or missing
+        or set(counts.values()) != {12}
+        or summary["views"] != len(groups) * 12
+    ):
         raise ValueError("Incomplete pilot")
     for r in rows:
         for key in ("single", "two"):

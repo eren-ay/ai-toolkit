@@ -10,7 +10,7 @@ from snapshot import DEFAULT
 from generate import PRESETS
 
 METHODS = ["compact", "edit"]
-NAMES = ["fire", "add", "balcony", "cut", "street", "tree", "plain", "remove"]
+NAMES = ["balcony", "cut"]
 OFFSETS = [104, 809]
 VARIANTS = {
     "base": "Base model",
@@ -244,8 +244,6 @@ def summarize(rows):
         ("single", lambda r: r["method"] == "edit"),
         ("dual", lambda r: r["method"] == "compact"),
         ("char1", lambda r: r["char"] == 1),
-        ("char5", lambda r: r["char"] == 5),
-        ("fireside", lambda r: r["case"] in ("fire", "add")),
         *[(f"case_{k}", lambda r, case=k: r["case"] == case) for k in NAMES],
     ]:
         group = [r for r in rows if f(r)]

@@ -277,10 +277,10 @@ if __name__ == "__main__":
     eng = Engine()
     spec = json.loads(
         (DEFAULT.parent / "char1-r32-100/selected/examples.json").read_text()
-    )[2]
+    )[1]
     eng.prepare_text([spec["doc"]])
     eng.load()
-    ref, grid = eng.ref("5_25_ref", 640 * 832)
+    ref, grid = eng.ref("1_03_ref", 640 * 832)
     print(ref.shape, grid, ref.float().square().mean(), flush=True)
     z = eng.render(640, 832, 2705, eng.text(spec["doc"]), ref, [grid])
     save_png(eng.image_out(z), eng.out / "eval" / "control.png")

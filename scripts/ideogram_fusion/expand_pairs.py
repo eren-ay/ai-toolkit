@@ -14,6 +14,7 @@ from snapshot import DEFAULT, C, read_choices
 
 # isort: split
 from pairs import check_view
+from describe import names
 
 import app
 import muse
@@ -46,7 +47,9 @@ def extend(root=DEFAULT):
     regions = read(root / "regions.json")
     for row in rows:
         groups.setdefault(row["target"], []).append(row)
-    assert len(groups) == 36 and len(rows) == 72
+    assert set(groups) == set(names()) and all(
+        len(group) == 2 for group in groups.values()
+    )
 
     def stem(k):
         return k[:4]
@@ -68,11 +71,6 @@ def extend(root=DEFAULT):
         rng.shuffle(remaining)
         remaining.sort(key=counts.get)
         new = remaining[:10]
-        # Keep the same 36 targets. Char 5 has 11 distinct other photos,
-        # so one additional example per target uses a different background view.
-        if len(new) == 9:
-            alts = [r for r in new if r + "_cut" in views]
-            new.append(min(alts, key=counts.get) + "_cut")
         assert len(new) == 10
         for j, key in enumerate(new, 2):
             ref = key
@@ -112,7 +110,7 @@ def extend(root=DEFAULT):
                 len({views[row[k]]["name"] for k in ["ref", "anchor", "target"]}) == 3
             )
             seen.add(tuple(views[row[k]]["pixels"] for k in ["ref", "target"]))
-    assert len(seen) == 432
+    assert len(seen) == 12 * len(groups)
     return groups, views
 
 

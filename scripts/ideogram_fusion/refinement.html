@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Face refinement · Nine matched seeds</title>
+<title>Face refinement · Matched seeds</title>
 <style>
 :root{color-scheme:dark;--bg:#10141a;--surface:#19212a;--text:#eef5fa;--muted:#a7b8c7;--line:#32404d;--mint:#76e3c5}
 *{box-sizing:border-box}
@@ -49,7 +49,7 @@ th{color:var(--muted);font-weight:500}tr.active{color:var(--mint);background:#13
 <div id="meta"></div>
 <p id="note"></p>
 <details><summary>Reference, portrait and desired result</summary><div id="originals"></div><p>The desired photo is used only for evaluation. The character portrait supplies identity detail.</p></details>
-<section><h2>Across all nine seeds</h2><table><thead><tr><th>Pass</th><th>Gallery</th><th>Target</th><th>Higher</th><th>Skipped</th><th>Time</th></tr></thead><tbody></tbody></table>
+<section><h2>Across all seeds</h2><table><thead><tr><th>Pass</th><th>Gallery</th><th>Target</th><th>Higher</th><th>Skipped</th><th>Time</th></tr></thead><tbody></tbody></table>
 <p>Gallery is the mean SFace similarity to other photos of the same character. Target compares with the desired photo. Higher counts gallery scores above the first render. These scores can miss expression changes or visual defects. Times exclude model loading and cached Sapiens2 analysis.</p>
 <p style="margin-top:10px">Gentle runs eight denoising steps. Detail runs twelve. Portrait runs fifteen with more emphasis on the reference portrait. Every mode preserves pixels outside the face mask. Two characters appear across these three scenes.</p>
 </section>
@@ -57,9 +57,9 @@ th{color:var(--muted);font-weight:500}tr.active{color:var(--mint);background:#13
 </main>
 <script>
 const d=/*RESULTS*/;
-const $=id=>document.getElementById(id), label={balcony:'Balcony',fire:'Fireside',tree:'Tree',source:'Portrait source',main:'Reference',desired:'Desired result',before:'Before',gentle:'Gentle',detail:'Detail',portrait:'Portrait'};
+const $=id=>document.getElementById(id), label={balcony:'Balcony',source:'Portrait source',main:'Reference',desired:'Desired result',before:'Before',gentle:'Gentle',detail:'Detail',portrait:'Portrait'};
 const query=new URLSearchParams(location.hash.slice(1)), modes=Object.keys(d.stats).filter(k=>k!=='before');
-let idx=d.rows.findIndex(r=>r.seed===Number(query.get('seed')||2705)),mode=modes.includes(query.get('mode'))?query.get('mode'):modes[0],full=false;
+let idx=d.rows.findIndex(r=>r.seed===Number(query.get('seed')||2701)),mode=modes.includes(query.get('mode'))?query.get('mode'):modes[0],full=false;
 if(idx<0)idx=0;
 const fmt=v=>v.toFixed(3);
 function card(r,k){
@@ -79,8 +79,8 @@ function show(){
  $('faces').setAttribute('aria-pressed',!full);$('whole').setAttribute('aria-pressed',full);
  document.body.classList.toggle('full',full);
  $('meta').textContent=q.applied?'Target similarity '+fmt(r.before.target)+' → '+fmt(q.target)+'   ·   '+q.time.toFixed(1)+' s   ·   '+q.changed.toLocaleString()+' pixels changed inside the mask':q.reason+' · original retained';
- $('note').textContent=({fire:'Check the eyelids, lip line and fingers touching the mouth.',balcony:'Check the direction of the pupils and shape of the teeth on the tilted face.',tree:'Compare the brows, lashes and skin texture. The first render already has a large face.'})[r.scene];
- document.querySelector('tbody').innerHTML=Object.entries(d.stats).map(([k,s])=>'<tr class="'+(k===mode?'active':'')+'"><td>'+label[k]+'</td><td>'+fmt(s.score)+'</td><td>'+fmt(s.target)+'</td><td>'+(k==='before'?'—':s.won+' / 9')+'</td><td>'+(k==='before'?'—':s.skipped)+'</td><td>'+(k==='before'?'—':s.time.toFixed(1)+' s')+'</td></tr>').join('');
+ $('note').textContent='Check the direction of the pupils and shape of the teeth on the tilted face.';
+ document.querySelector('tbody').innerHTML=Object.entries(d.stats).map(([k,s])=>'<tr class="'+(k===mode?'active':'')+'"><td>'+label[k]+'</td><td>'+fmt(s.score)+'</td><td>'+fmt(s.target)+'</td><td>'+(k==='before'?'—':s.won+' / '+d.rows.length)+'</td><td>'+(k==='before'?'—':s.skipped)+'</td><td>'+(k==='before'?'—':s.time.toFixed(1)+' s')+'</td></tr>').join('');
 }
 $('seeds').onclick=e=>{const el=e.target.closest('button');if(el){idx=Number(el.dataset.idx);show()}};
 $('modes').onclick=e=>{if(e.target.dataset.mode){mode=e.target.dataset.mode;show()}};
@@ -88,7 +88,7 @@ $('faces').onclick=()=>{full=false;show()};$('whole').onclick=()=>{full=true;sho
 function peek(on){$('peek').classList.toggle('hide',!on);$('compare').setAttribute('aria-pressed',on)}
 $('compare').onpointerdown=e=>{e.preventDefault();peek(true)};
 window.onpointerup=window.onpointercancel=window.onblur=()=>peek(false);
-window.onkeydown=e=>{if(e.code==='Space'){e.preventDefault();peek(true)}if(['ArrowRight','ArrowLeft'].includes(e.code)){e.preventDefault();idx=(idx+(e.code==='ArrowRight'?1:8))%9;show()}};
+window.onkeydown=e=>{if(e.code==='Space'){e.preventDefault();peek(true)}if(['ArrowRight','ArrowLeft'].includes(e.code)){e.preventDefault();idx=(idx+(e.code==='ArrowRight'?1:d.rows.length-1))%d.rows.length;show()}};
 window.onkeyup=e=>{if(e.code==='Space')peek(false)};
 show();
 </script></html>

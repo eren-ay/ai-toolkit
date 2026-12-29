@@ -15,7 +15,7 @@ from objectives import FaceEvidence
 
 
 def cases(root):
-    for scene, base in [("balcony", 2701), ("fire", 2705), ("tree", 2707)]:
+    for scene, base in [("balcony", 2701)]:
         for offset in [0, 104, 809]:
             seed = base + offset
             p = (

@@ -23,7 +23,7 @@ PRIMARY = {
     "char-1/02_9736986.jpg",
     "char-1/02_9736991.jpg",
     "char-1/02_9736997.jpg",
-} | {f"char-5/{i:03}.png" for i in [18, 25, 27, 28, 29]}
+}
 
 
 def read_choices(work):
@@ -40,12 +40,11 @@ def snapshot(out, work, source):
     rows = {}
     if (out / "views.json").exists():
         raise FileExistsError("Existing snapshot. Use --analyze to reuse it.")
-    for folder in ("char-1", "char-5"):
+    for folder in ("char-1",):
         for index, name in enumerate(
             sorted(n for n in choices if n.startswith(folder + "/"))
         ):
-            number = int(Path(name).stem) if folder == "char-5" else index
-            stem = f"{folder[-1]}_{number:02}"
+            stem = f"{folder[-1]}_{index:02}"
             for side in ["ref", "target"]:
                 if not sel.allowed(choices, name, side, manual=False):
                     continue

@@ -61,19 +61,6 @@ MANUAL = {
     "1_41": dict(
         pose="Turn her head toward the left edge of the picture and lift one hand to her upper chest. Look to the side."
     ),
-    "5_09": dict(
-        pose="Stand slightly turned towards the viewer with legs apart. Lift one hand toward her lower face, holding a green coconut in her other hand.",
-        outfit="Give her light beachwear, a short white skirt and loose long hair.",
-    ),
-    "5_11": dict(
-        pose="Have her stand facing the camera with a broad smile, arms at her sides."
-    ),
-    "5_12": dict(
-        pose="Lean forward into a close-up with her mouth open in a smile, eyes looking into the lens."
-    ),
-    "5_13": dict(
-        pose="Place both hands high on her chest with fingers spread, facing the camera with her lips parted."
-    ),
 }
 
 # For each target choose one related view and one more challenging example.
@@ -104,20 +91,6 @@ REFS = {
         40: (41, 33),
         41: (40, 38),
         42: (35, 12),
-    },
-    5: {
-        2: (5, 11),
-        3: (10, 32),
-        5: (7, 3),
-        7: (5, 33),
-        9: (2, 11),
-        10: (11, 5),
-        11: (10, 33),
-        12: (13, 7),
-        13: (12, 32),
-        32: (33, 3),
-        33: (35, 11),
-        35: (32, 13),
     },
 }
 
@@ -150,13 +123,7 @@ def build(out=DEFAULT):
                 if ref + "_cut" in views and (j == 1 or ident == 1 and m in [0, 1]):
                     ref += "_cut"
                 # Distinct close-up, when requested. Never use the target as its own condition.
-                anchors = (
-                    [13, 25, 12, 21, 22]
-                    if ident == 1 and n <= 25
-                    else [35, 36, 38, 31, 39]
-                    if ident == 1
-                    else [3, 11, 13, 32, 33]
-                )
+                anchors = [13, 25, 12, 21, 22] if n <= 25 else [35, 36, 38, 31, 39]
                 anchor = next(
                     f"{ident}_{k:02}_ref" for k in anchors if k != n and k != m
                 )
@@ -206,7 +173,7 @@ def check_view(key, role, ident, views, choices, reserved):
         or v["side"] != role
     ):
         raise ValueError(f"Changed or invalid role for {key}")
-    if v["folder"] != f"char-{ident}" or ident not in (1, 5):
+    if v["folder"] != f"char-{ident}" or ident not in TARGETS:
         raise ValueError(f"Unexpected training folder for {key}")
     if (
         v["name"] in PRIMARY

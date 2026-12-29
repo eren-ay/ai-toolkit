@@ -32,9 +32,9 @@ def measure(out, paths, *, full=False):
     def filename(key):
         return "data/" + views[key]["pixels"] + ".png"
 
-    reserved = {j: [filename(f"{j}_{i:02}_ref") for i in GALLERY[j]] for j in (1, 5)}
+    reserved = {j: [filename(f"{j}_{i:02}_ref") for i in GALLERY[j]] for j in GALLERY}
     refs = {filename(v[k]) for v in tasks.values() for k in ("ref", "target", "anchor")}
-    refs.update(reserved[1] + reserved[5])
+    refs.update(p for group in reserved.values() for p in group)
     log = out / "metrics.json"
     results = json.loads(log.read_text() or "{}") if log.exists() and not full else {}
     cache = {}
@@ -106,7 +106,9 @@ def measure(out, paths, *, full=False):
                 anchor=scores(f, [filename(t["anchor"])]),
                 target=scores(f, [filename(t["target"])]),
                 same=scores(f, reserved[j]),
-                other=scores(f, reserved[6 - j]),
+                other=scores(
+                    f, [p for k, group in reserved.items() if k != j for p in group]
+                ),
                 stamp=(out / f).stat().st_mtime_ns,
             )
     tmp = log.with_suffix(".tmp")
@@ -122,19 +124,25 @@ def summary(out, paths, results):
         if k not in results:
             continue
         spec = json.loads(p.with_suffix(".json").read_text())["request"]
-        group = "Char 1" if spec["case"] in ("cut", "balcony") else "Char 5"
+        group = f"Char {spec['refs'][0][0].split('_')[0]}"
         rows.setdefault((p.parent.name, spec["method"], group), []).append(results[k])
     print(
         "group | usable/total | SFace and AdaFace, respectively, for gallery, other character, reference and target"
     )
+
+    def mean_score(records, key):
+        available = [r[key] for r in records if r[key] is not None]
+        if not available:
+            return "n/a"
+        return "/".join(f"{value:.3f}" for value in np.mean(available, axis=0))
+
     for name, records in sorted(rows.items()):
         valid = [r for r in records if r["same"]]
         print(
             "/".join(name),
             f"{len(valid)}/{len(records)}",
             " ".join(
-                "%.3f/%.3f" % tuple(np.mean([r[key] for r in valid], axis=0))
-                for key in ["same", "other", "ref", "target"]
+                mean_score(valid, key) for key in ["same", "other", "ref", "target"]
             )
             if valid
             else "No faces",

@@ -133,25 +133,25 @@ class GeometryTests(unittest.TestCase):
 class SplitTests(unittest.TestCase):
     def test_holdout_and_marks(self):
         v = {
-            "name": "char-5/003.png",
+            "name": "char-1/sample.png",
             "side": "ref",
             "updated": 9,
-            "folder": "char-5",
+            "folder": "char-1",
             "pixels": "abc",
         }
-        views = {"5_03_ref": v, "5_19_ref": v}
+        views = {"1_01_ref": v, "1_19_ref": v}
         choices = {v["name"]: dict(updated=9, role="both")}
-        check_view("5_03_ref", "ref", 5, views, choices, set())
+        check_view("1_01_ref", "ref", 1, views, choices, set())
         for key, role, blocked in [
-            ("5_03_ref", "target", set()),
-            ("5_03_ref", "ref", {"abc"}),
-            ("5_19_ref", "ref", set()),
+            ("1_01_ref", "target", set()),
+            ("1_01_ref", "ref", {"abc"}),
+            ("1_19_ref", "ref", set()),
         ]:
             with self.assertRaises(ValueError):
-                check_view(key, role, 5, views, choices, blocked)
+                check_view(key, role, 1, views, choices, blocked)
         choices[v["name"]]["role"] = "skip"
         with self.assertRaises(ValueError):
-            check_view("5_03_ref", "ref", 5, views, choices, set())
+            check_view("1_01_ref", "ref", 1, views, choices, set())
 
     def test_deterministic_matched_plan(self):
         rows = [
@@ -166,7 +166,7 @@ class SplitTests(unittest.TestCase):
             )
             for i in range(5)
             for j in (0, 1)
-            for c in (1, 5)
+            for c in (1, 2)
         ]
         ev = SimpleNamespace(
             views={s["target"]: dict(size=[345, 650]) for s in rows},

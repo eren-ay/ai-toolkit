@@ -1,7 +1,6 @@
 """Record explicit corrections separately, keeping Muse output reproducible."""
 
 from expand_pairs import BASE, read, store
-import re
 
 
 def review(target, source, raw):
@@ -79,12 +78,6 @@ def review(target, source, raw):
         "1_41",
     ]:
         s = s.replace("replace street setting and outfit", "replace the street setting")
-    if target == "5_02":
-        s = re.sub(
-            r"(?:both )?hands on hips fingers splayed",
-            "holding the jacket open with both arms bent",
-            s,
-        )
     if source == "1_33":
         s = s.replace("car yellow wall", "garage")
     if target == "1_27":
@@ -98,51 +91,6 @@ def review(target, source, raw):
                 "remove white shirt green pants and phone",
                 "replace the floral dress and gray backdrop",
             )
-    if target == "5_03":
-        s = (
-            s.replace(
-                "black sleeveless deep V top", "dark brown sleeveless deep V dress"
-            )
-            .replace("head tilted right", "head tilted slightly")
-            .replace("hotel hallway", "warm bedroom")
-            .replace(" and louvered panels", "")
-            .replace(", louvered panels", "")
-            .replace(
-                "change background from bedroom to hallway",
-                "retain the bedroom setting",
-            )
-            .replace("white to hallway", "white to a warm bedroom")
-            .replace(
-                "change white outfit to black and remove raised arms",
-                "lower the raised arm and change the white outfit to brown",
-            )
-            .replace(
-                "change white outfit to black and lower hand",
-                "lower her hands out of frame",
-            )
-        )
-    if target == "5_05":
-        if source == "5_11":
-            s = s.replace("white blinds", "striped bedspread")
-        if source == "5_33":
-            s = s.replace("hotel room", "bright room")
-    if target in ["5_10", "5_11", "5_12", "5_13"] and source not in [
-        "5_03",
-        "5_10",
-        "5_11",
-        "5_12",
-        "5_13",
-    ]:
-        s = (
-            s.replace("Keep hotel bedroom", "Use a hotel bedroom")
-            .replace(
-                "keep dark brown deep V mini dress and identity",
-                "dress her in a dark brown deep V mini dress and preserve her identity",
-            )
-            .replace("keeping dark brown", "wearing a dark brown")
-        )
-    if target == "5_33":
-        s = re.sub(r"left tattoo(?:ed arm| to left arm) visible", "one arm visible", s)
     return s
 
 

@@ -20,7 +20,7 @@ class ReviewTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         cls.addClassCleanup(tmp.cleanup)
         source = Path(tmp.name) / "source"
-        for c in ("char-1", "char-2", "char-3", "char-5"):
+        for c in ("char-1", "char-2", "char-3"):
             d = source / c
             d.mkdir(parents=True)
             (d / "a.jpg").write_bytes(b"reference")
@@ -657,8 +657,8 @@ class ReviewTests(unittest.TestCase):
         for pair in [
             {**record, "approved": True},
             self.pair(2, True),
-            self.pair(3),
-            self.pair(5, True),
+            self.pair(3, True),
+            {**self.pair(3), "ref": "char-3/b.webp", "target": "char-3/a.jpg"},
         ]:
             self.assertEqual(self.client.post("/save", json=pair).status_code, 200)
         result = self.client.post("/export").json()
@@ -666,8 +666,11 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(result["count"], 3)
         config = json.loads((folder / "datasets.json").read_text())
         self.assertEqual(len(config), 2)
-        self.assertTrue((folder / "holdout/char-5").exists())
-        self.assertFalse((folder / "holdout/char-3").exists())
+        self.assertTrue((folder / "holdout/char-3").exists())
+        self.assertEqual(
+            len(list((folder / "holdout/char-3/targets").glob("*.txt"))), 1
+        )
+        self.assertNotIn("char-5", self.client.get("/state").json()["styles"])
         for dataset in config:
             p = next(Path(dataset["folder_path"]).glob("*.txt"))
             self.assertEqual(json.loads(p.read_text()), self.doc)

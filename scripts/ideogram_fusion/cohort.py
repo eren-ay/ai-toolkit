@@ -19,7 +19,7 @@ def main(out=DEFAULT):
         for k in v
         if k.endswith("_ref") and int(k.split("_")[1]) in RESERVED[int(k[0])]
     }
-    gallery = {i: [f"{i}_{x:02}_ref" for x in GALLERY[i]] for i in (1, 5)}
+    gallery = {i: [f"{i}_{x:02}_ref" for x in GALLERY[i]] for i in GALLERY}
     features = {}
     for k in sorted(source):
         bgr = cv.imread(str(out / "data" / (v[k]["pixels"] + ".png")))
@@ -41,15 +41,16 @@ def main(out=DEFAULT):
             if p == k:
                 continue
             r["scores"][p] = [round(float(sf @ s), 4), round(float(af @ a), 4)]
-        for name, j in [("same", group), ("other", 6 - group)]:
-            vals = [r["scores"][p] for p in gallery[j] if p in r["scores"]]
+        others = [ref for k, refs in gallery.items() if k != group for ref in refs]
+        for name, refs in [("same", gallery[group]), ("other", others)]:
+            vals = [r["scores"][p] for p in refs if p in r["scores"]]
             r[name] = [round(sum(e) / len(e), 3) for e in zip(*vals)] if vals else None
         print(
             k,
             r["area"],
             r["same"],
             r["other"],
-            r["scores"].get("5_27_ref") if group == 5 else r["scores"].get("1_05_ref"),
+            r["scores"].get("1_05_ref"),
         )
     (out / "cohort.json").write_text(json.dumps(result, indent=2))
 

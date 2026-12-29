@@ -153,7 +153,7 @@ def run(root=DEFAULT):
         summary=summary,
         by_case={
             case: compute([r for r in rows if r["case"] == case])
-            for case in ("balcony", "fire", "tree")
+            for case in sorted({r["case"] for r in rows})
         },
         rows=rows,
     )

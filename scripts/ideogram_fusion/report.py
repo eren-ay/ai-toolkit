@@ -9,12 +9,6 @@ from snapshot import DEFAULT
 from paired import comparisons, summarize
 
 SCENES = {
-    "fire": "Fireside · photo",
-    "add": "Fireside · add scene",
-    "plain": "Fireside · cutouts",
-    "remove": "Fireside · remove scene",
-    "tree": "Christmas tree",
-    "street": "Night walk",
     "balcony": "Balcony · sunset",
     "cut": "Balcony · cutouts",
 }
@@ -28,13 +22,13 @@ METHODS = {
 }
 NAMES = {
     "one": "Char 1 · face-weighted LoRA",
-    "two": "Both · face-weighted LoRA",
-    "uniform": "Both · standard LoRA",
-    "joint": "Both · LoRA + fusion",
-    "reference": "Both · fusion alone",
-    "identity": "Both · fusion + identity loss",
+    "two": "Char 1 · face-weighted LoRA",
+    "uniform": "Char 1 · standard LoRA",
+    "joint": "Char 1 · LoRA + fusion",
+    "reference": "Char 1 · fusion alone",
+    "identity": "Char 1 · fusion + identity loss",
     "transfer": "Char 1 · fusion + identity loss",
-    "loraid": "Both · LoRA + identity loss",
+    "loraid": "Char 1 · LoRA + identity loss",
     "base": "Base model",
     "repeat": "Repeat control",
     "restored": "Reloaded fusion · 24",
