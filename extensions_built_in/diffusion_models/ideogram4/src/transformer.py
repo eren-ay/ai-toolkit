@@ -523,6 +523,10 @@ class Ideogram4Transformer2DModel(nn.Module, OstrisModelMixin):
         for layer in self.layers:
             layer.attention.attention_backend = backend
 
+    def project_text(self, features: torch.Tensor) -> torch.Tensor:
+        """Project only the text prefix, before packing with image tokens."""
+        return self.llm_cond_proj(self.llm_cond_norm(features.to(self.dtype)))
+
     def forward(
         self,
         *,
@@ -533,11 +537,15 @@ class Ideogram4Transformer2DModel(nn.Module, OstrisModelMixin):
         segment_ids: torch.Tensor,
         indicator: torch.Tensor,
         ref_latents: torch.Tensor | None = None,
+        text_is_projected: bool = False,
     ) -> torch.Tensor:
         """Velocity prediction.
 
         Args:
-          llm_features: (B, L, llm_features_dim) Qwen3-VL conditioning features.
+          llm_features: (B, Lt, D) text prefix, including any batch padding.
+            Full packed inputs (Lt == L) are also accepted.
+          text_is_projected: D is emb_dim instead of llm_features_dim when
+            reusing project_text() across denoising steps.
           x: (B, L, in_channels) noise tokens.
           t: (B,) or (B, L) flow-matching time in [0, 1].
           position_ids: (B, L, 3) (t, h, w) positions for MRoPE.
@@ -557,15 +565,12 @@ class Ideogram4Transformer2DModel(nn.Module, OstrisModelMixin):
         param_dtype = self.dtype
         x = x.to(param_dtype)
         t = t.to(param_dtype)
-        llm_features = llm_features.to(param_dtype)
 
         indicator = indicator.to(torch.long)
-        llm_token_mask = (indicator == LLM_TOKEN_INDICATOR).to(x.dtype).unsqueeze(-1)
         output_image_mask = (
             (indicator == OUTPUT_IMAGE_INDICATOR).to(x.dtype).unsqueeze(-1)
         )
 
-        llm_features = llm_features * llm_token_mask
         x = x * output_image_mask
 
         x = self.input_proj(x) * output_image_mask
@@ -577,10 +582,17 @@ class Ideogram4Transformer2DModel(nn.Module, OstrisModelMixin):
             t_cond = t_cond.unsqueeze(1)
         adaln_input = F.silu(self.adaln_proj(t_cond))
 
-        llm_features = self.llm_cond_norm(llm_features)
-        llm_features = self.llm_cond_proj(llm_features) * llm_token_mask
-
-        h = x + llm_features
+        # Never expand the 53,248-wide Qwen features to the reference and
+        # output grids. Mask after projection so the bias cannot leak into
+        # padding. Ideogram 4's image-only CFG pass has zero text tokens.
+        text_len = llm_features.shape[1]
+        h = x
+        if text_len:
+            mask = (indicator[:, :text_len] == LLM_TOKEN_INDICATOR).unsqueeze(-1)
+            if not text_is_projected:
+                llm_features = self.project_text(llm_features * mask)
+            prefix = x[:, :text_len] + llm_features * mask
+            h = torch.cat((prefix, x[:, text_len:]), dim=1)
 
         image_indicator_embedding = self.embed_image_indicator(
             (indicator == OUTPUT_IMAGE_INDICATOR).to(torch.long)

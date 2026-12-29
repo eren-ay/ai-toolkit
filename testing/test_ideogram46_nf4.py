@@ -70,6 +70,37 @@ class IdeogramNF4Test(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "input_proj"):
             load_nf4_transformer(state, torch.bfloat16)
 
+    def test_compact_text_and_fusion_reference_gradients(self):
+        from extensions_built_in.diffusion_models.ideogram4.src.nf4 import load_nf4_transformer
+        from extensions_built_in.diffusion_models.ideogram4.src.pipeline import predict_velocity
+        from extensions_built_in.diffusion_models.ideogram4.ideogram46 import Ideogram46Model
+        from scripts.ideogram_fusion.engine import Engine
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        model = load_nf4_transformer(self.state, torch.bfloat16)
+        Ideogram46Model._rebuild_rope(model)
+        model.to("cuda", dtype=torch.bfloat16).eval()
+        model.enable_gradient_checkpointing()
+        engine = Engine.__new__(Engine)
+        engine.dtype = torch.bfloat16
+        engine.sd = SimpleNamespace(model=model, device_torch=torch.device("cuda"))
+        raw = torch.randn(3, 256, dtype=engine.dtype)
+        with patch.object(engine, "textfile", return_value="unused"), patch(
+            "scripts.ideogram_fusion.engine.load_file", return_value={"text": raw}
+        ):
+            text = engine.text("test")
+        latents = torch.randn(1, 128, 2, 2, device="cuda", dtype=engine.dtype)
+        t = torch.tensor([0.5], device="cuda")
+        ref = torch.randn(2, 512, device="cuda", requires_grad=True)
+        grids = [(1, 2)]
+        expected = predict_velocity(model, latents, t, raw[None].cuda(), text[1], [ref], [grids])
+        actual = engine.velocity(latents, t, text, ref, grids)
+        torch.testing.assert_close(actual, expected, rtol=0, atol=0)
+        actual.square().mean().backward()
+        self.assertTrue(torch.isfinite(ref.grad).all())
+        self.assertGreater(ref.grad.abs().max().item(), 0)
+
     def test_rejects_missing_weights(self):
         from extensions_built_in.diffusion_models.ideogram4.src.nf4 import load_nf4_transformer
 

@@ -13,6 +13,7 @@ import torch
 _MODELS = Path(__file__).resolve().parents[1] / "extensions_built_in" / "diffusion_models"
 with patch.object(sys, "path", [str(_MODELS), *sys.path]):
     from ideogram4.ideogram46 import Ideogram46Model
+    from ideogram4.src.pipeline import predict_velocity
     from ideogram4.src.pipeline46 import Ideogram46Pipeline
     from ideogram4.src.transformer import (
         Ideogram4Config, Ideogram4MRoPE, Ideogram4Transformer2DModel,
@@ -56,8 +57,9 @@ class RotaryPrecisionTest(unittest.TestCase):
 
 
 class ReferenceGuidanceTest(unittest.TestCase):
-    def sample(self, scale, references=True):
-        transformer = small_transformer().eval()
+    def sample(self, scale, references=True, steps=1, transformer=None):
+        if transformer is None:
+            transformer = small_transformer().eval()
         calls = []
         transformer.register_forward_pre_hook(
             lambda module, args, kwargs: calls.append(kwargs), with_kwargs=True
@@ -80,7 +82,7 @@ class ReferenceGuidanceTest(unittest.TestCase):
         Ideogram46Pipeline(model)(
             SimpleNamespace(text_embeds=[torch.ones(5, 16)]),
             SimpleNamespace(text_embeds=[torch.full((4, 16), -1.0)]) if scale > 1 else None,
-            height=32, width=32, num_inference_steps=1, guidance_scale=scale,
+            height=32, width=32, num_inference_steps=steps, guidance_scale=scale,
             ref_tokens=[torch.ones(2, 8)] if references else None,
             ref_grids=[[(1, 1), (1, 1)]] if references else None,
         )
@@ -101,3 +103,63 @@ class ReferenceGuidanceTest(unittest.TestCase):
         positive, negative = self.sample(3, references=False)
         self.assertEqual(positive["indicator"].tolist(), [[3] * 5 + [2] * 4])
         self.assertEqual(negative["indicator"].tolist(), [[3] * 4 + [2] * 4])
+
+    def test_frozen_projection_reused_only_within_a_sample(self):
+        model = small_transformer().eval().requires_grad_(False)
+        lengths = []
+        model.llm_cond_proj.register_forward_pre_hook(
+            lambda module, args: lengths.append(args[0].shape[1])
+        )
+        self.sample(3, steps=3, transformer=model)
+        self.assertEqual(lengths, [3, 4])
+        self.sample(1, steps=2, transformer=model)
+        self.assertEqual(lengths, [3, 4, 3])
+        model.llm_cond_proj.requires_grad_(True)
+        self.sample(1, steps=2, transformer=model)
+        self.assertEqual(lengths, [3, 4, 3, 3, 3])
+
+
+class CompactConditioningTest(unittest.TestCase):
+    def test_mixed_references_match_full_inputs_and_gradients(self):
+        model = small_transformer()
+        model.enable_gradient_checkpointing()
+        latents = torch.randn(2, 4, 2, 2, requires_grad=True)
+        text = torch.randn(2, 3, 16, requires_grad=True)
+        mask = torch.tensor([[1, 1, 1], [1, 0, 0]])
+        ref = torch.randn(2, 8, requires_grad=True)
+        inputs = (latents, text, ref, model.llm_cond_proj.weight, model.llm_cond_norm.weight)
+
+        def predict(features, projected=False):
+            return predict_velocity(
+                model, latents, torch.tensor([0.3, 0.6]), features, mask,
+                [ref, None], [[(1, 2)], []], text_is_projected=projected,
+            )
+
+        def expand_text(module, args, kwargs):
+            # Reproduce the previous full-width text sequence as a baseline.
+            padding = kwargs["x"].shape[1] - text.shape[1]
+            kwargs["llm_features"] = torch.nn.functional.pad(text, (0, 0, 0, padding))
+
+        with model.register_forward_pre_hook(expand_text, with_kwargs=True):
+            expected = predict(text)
+            expected_grads = torch.autograd.grad(expected.square().mean(), inputs)
+
+        widths = []
+        with model.llm_cond_proj.register_forward_pre_hook(
+            lambda module, args: widths.append(args[0].shape[1])
+        ):
+            actual = predict(text)
+            grads = torch.autograd.grad(actual.square().mean(), inputs)
+        self.assertEqual(widths, [3])
+        torch.testing.assert_close(actual, expected)
+        torch.testing.assert_close(grads, expected_grads)
+        torch.testing.assert_close(predict(model.project_text(text), True), expected)
+
+    def test_image_only_skips_text_layers(self):
+        model = small_transformer()
+        with patch.object(model, "project_text", side_effect=AssertionError):
+            result = predict_velocity(
+                model, torch.randn(1, 4, 2, 2), torch.tensor([0.5]),
+                torch.empty(1, 0, 16), torch.empty(1, 0),
+            )
+        self.assertTrue(torch.isfinite(result).all())

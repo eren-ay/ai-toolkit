@@ -157,14 +157,32 @@ class Ideogram46Pipeline:
             )
         refs = dict(ref_tokens=ref_tokens, ref_grids=ref_grids) if has_refs else {}
 
+        # Reuse the small projected tensors only within this sample. A later
+        # request may switch adapters or use newly trained projection weights.
+        preproject = (
+            hasattr(transformer, "project_text")
+            and not transformer.training
+            and not any(
+                p.requires_grad
+                for layer in (transformer.llm_cond_norm, transformer.llm_cond_proj)
+                for p in layer.parameters()
+            )
+        )
+        if preproject:
+            cond_feats = transformer.project_text(cond_feats)
+            if do_cfg:
+                uncond_feats = transformer.project_text(uncond_feats)
+
         for sigma, sigma_next in zip(sigmas[:-1], sigmas[1:]):
             t01 = sigma.expand(latents.shape[0])
             v = predict_velocity(
-                transformer, latents.to(dtype), t01, cond_feats, cond_mask, **refs
+                transformer, latents.to(dtype), t01, cond_feats, cond_mask,
+                text_is_projected=preproject, **refs,
             )
             if do_cfg:
                 v_uncond = predict_velocity(
-                    transformer, latents.to(dtype), t01, uncond_feats, uncond_mask
+                    transformer, latents.to(dtype), t01, uncond_feats, uncond_mask,
+                    text_is_projected=preproject,
                 )
                 v = v_uncond + guidance_scale * (v - v_uncond)
             latents = latents + v.to(torch.float32) * (sigma_next - sigma)

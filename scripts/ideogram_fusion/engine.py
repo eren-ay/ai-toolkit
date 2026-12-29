@@ -209,7 +209,10 @@ class Engine:
 
     def text(self, caption):
         embeds = load_file(str(self.textfile(caption)))["text"]
-        return pad_text_features([embeds], self.sd.device_torch, self.dtype)
+        features, mask = pad_text_features([embeds], self.sd.device_torch, self.dtype)
+        # Only attention adapters are applied to this frozen backbone. Keep
+        # projected features for the denoising loop, never in the disk cache.
+        return self.sd.model.project_text(features), mask
 
     def velocity(self, x, t, text, refs, grids):
         return predict_velocity(
@@ -219,6 +222,7 @@ class Engine:
             *text,
             ref_tokens=[refs],
             ref_grids=[grids],
+            text_is_projected=True,
         )
 
     @torch.no_grad()

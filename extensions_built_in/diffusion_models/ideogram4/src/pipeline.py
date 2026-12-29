@@ -229,6 +229,8 @@ def predict_velocity(
     text_mask: torch.Tensor,  # (B, Lt) 1 for real text tokens
     ref_tokens: Optional[List[Optional[torch.Tensor]]] = None,
     ref_grids: Optional[List[List[tuple[int, int]]]] = None,
+    *,
+    text_is_projected: bool = False,
 ) -> torch.Tensor:
     """Run the transformer on the packed [text | references | image] sequence.
 
@@ -271,21 +273,6 @@ def predict_velocity(
         [
             torch.zeros(b, cond_len, c, device=device, dtype=image_tokens.dtype),
             image_tokens,
-        ],
-        dim=1,
-    )
-
-    # llm features: reference + image region is zero
-    llm_full = torch.cat(
-        [
-            llm_features,
-            torch.zeros(
-                b,
-                num_ref_tokens + num_image_tokens,
-                llm_features.shape[-1],
-                device=device,
-                dtype=llm_features.dtype,
-            ),
         ],
         dim=1,
     )
@@ -341,7 +328,8 @@ def predict_velocity(
     model_t = 1.0 - t
 
     out = transformer(
-        llm_features=llm_full,
+        llm_features=llm_features,
+        text_is_projected=text_is_projected,
         x=x,
         t=model_t,
         position_ids=position_ids,
