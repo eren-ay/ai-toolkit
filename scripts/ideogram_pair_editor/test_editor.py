@@ -670,7 +670,7 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(
             len(list((folder / "holdout/char-3/targets").glob("*.txt"))), 1
         )
-        self.assertNotIn("char-5", self.client.get("/state").json()["styles"])
+        self.assertFalse((folder / "train/char-5").exists())
         for dataset in config:
             p = next(Path(dataset["folder_path"]).glob("*.txt"))
             self.assertEqual(json.loads(p.read_text()), self.doc)
@@ -679,6 +679,18 @@ class ReviewTests(unittest.TestCase):
                 (Path(dataset["control_path_1"]) / (p.stem + ".jpg")).read_bytes(),
                 b"reference",
             )
+
+    def test_char5_photo_inventory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source = Path(tmp)
+            folder = source / "char-5"
+            folder.mkdir()
+            Image.new("RGB", (150, 100), "navy").save(folder / "001.jpg")
+            with patch.object(self.app, "SOURCE", source):
+                state = self.client.get("/state").json()
+            self.assertEqual(state["styles"]["char-5"], "Photo")
+            self.assertEqual(state["images"]["char-5"], ["char-5/001.jpg"])
+            self.assertEqual(state["splits"]["char-5"], 0)
 
     def test_all_both(self):
         import sqlite3

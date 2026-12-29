@@ -46,6 +46,7 @@ STYLES = {
     "char-2": "3D render",
     "char-3": "Illustration",
     "char-4": "Illustration",
+    "char-5": "Photo",
 }
 UNIT = muse_server.UNIT
 PORT = 8676
