@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Pair Studio · Select images</title>
+    <link rel="stylesheet" href="/ui.css" />
+    <link rel="stylesheet" href="/select.css" />
+    <script src="/select.js" defer></script>
+    <script src="/subject.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.3">
+          <rect x="3" y="4" width="21" height="24" rx="5" />
+          <rect x="12" y="9" width="21" height="24" rx="5" />
+          <path d="m12 23 6-6 6 6" /></svg
+        >Pair Studio
+      </div>
+      <div class="steps">
+        <a href="/" class="active" id="nav1"><b>1</b>Select images</a><span>›</span
+        ><a href="/descriptions" class="descriptionLink"><b>2</b>Descriptions</a><span>›</span><a href="#batch" id="nav2"><b>3</b>Generate drafts</a><span>›</span
+        ><a href="/editor"><b>4</b>Review</a>
+      </div>
+      <div id="sync" class="sync">Loading…</div>
+    </header>
+    <section id="curate">
+      <div class="workbar row">
+        <nav id="groups" aria-label="Character folders"></nav>
+        <div class="grow"></div>
+        <div id="progress">
+          <div class="row">
+            <strong id="done"></strong><span class="grow"></span><span id="percent"></span>
+          </div>
+          <div class="track"><div></div></div>
+        </div>
+      </div>
+      <div id="layout">
+        <section class="viewer">
+          <div class="photoBar row">
+            <button id="prev" title="Previous image (left arrow)" aria-label="Previous image">‹</button
+            ><span id="pos"></span
+            ><button id="forward" title="Next image (right arrow)" aria-label="Next image">›</button
+            ><span class="grow"></span><span id="file"></span><span id="dims"></span>
+            <div class="segments" id="compareClean" role="group" aria-label="Image version">
+              <button data-version="original">Original</button>
+              <button data-version="ref">Reference</button>
+              <button data-version="target">Target</button>
+            </div>
+          </div>
+          <div id="viewTools" role="group" aria-label="Image view">
+            <div class="segments">
+              <button id="zoomOut" title="Zoom out (−)" aria-label="Zoom out">−</button>
+              <output id="magnification" title="Zoom relative to fit">100%</output>
+              <button id="zoomIn" title="Zoom in (+)" aria-label="Zoom in">+</button>
+            </div>
+            <button id="fitImage" title="Fit entire image (0)">
+              <svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5" /></svg>Fit
+            </button>
+            <button id="panMode" aria-pressed="false" title="Toggle pan mode or hold Space and drag">
+              <svg viewBox="0 0 24 24">
+                <path d="M12 2v20M2 12h20M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3m14-6 3 3-3 3" /></svg
+              >Pan
+            </button>
+          </div>
+          <div id="viewport">
+            <div id="frame">
+              <img id="photo" draggable="false" alt="Selected source" />
+              <canvas id="mask" hidden></canvas>
+              <div id="brushRing" hidden></div>
+              <div id="cropBox" hidden></div>
+              <div id="samLayer" hidden>
+                <canvas id="samOverlay"></canvas>
+                <div id="samBox" hidden></div>
+                <div id="samPoints"></div>
+              </div>
+            </div>
+          </div>
+          <div id="viewHint">
+            <kbd>Space</kbd><strong id="tapAction"></strong><span>·</span>Space + drag to pan
+            <span class="wheelHint">· &nbsp; Scroll to zoom</span>
+          </div>
+          <div id="tray"></div>
+        </section>
+        <aside id="roles">
+          <div id="samTools" class="inside" hidden>
+            <div class="row heading">
+              <h1 id="samTitle">Select character</h1>
+              <span class="grow"></span
+              ><span class="versionTag" title="Fine-tuned SAM 3.1 interactive decoder">studio-378</span>
+            </div>
+            <p class="intro" id="samIntro"></p>
+            <div class="segments" id="samMode" role="group" aria-label="Point type">
+              <button id="samAdd" class="on" aria-pressed="true">＋ Include</button>
+              <button id="samExclude" aria-pressed="false">− Exclude</button>
+            </div>
+            <p class="intro" id="samStatus" role="status"></p>
+            <div class="row samRow">
+              <button id="samUndo">Undo</button><button id="samClear">Clear selection</button>
+            </div>
+            <div id="samTuning" hidden>
+              <div
+                class="row scoreHeading"
+                title="SAM ranks the original candidates. These scores stay fixed when you adjust the pixel threshold."
+              >
+                <strong>Mask confidence</strong><span class="grow"></span><span>Higher is better</span>
+              </div>
+              <div class="row samRow" id="samOptions"></div>
+              <div class="row thresholdLabel">
+                <label for="samThreshold">Pixel probability</label><span class="grow"></span>
+                <output id="samValue" for="samThreshold">50%</output>
+              </div>
+              <input
+                id="samThreshold"
+                type="range"
+                min="1"
+                max="99"
+                step="1"
+                value="50"
+                aria-describedby="samThresholdHint"
+              />
+              <div class="row thresholdHint" id="samThresholdHint">
+                <span>Wider</span><span class="grow"></span><span>Tighter</span>
+              </div>
+              <div class="row thresholdFoot">
+                <span id="samCoverage"></span><span class="grow"></span
+                ><button id="samDefault">Reset to 50%</button>
+              </div>
+            </div>
+            <div id="samDest">
+              <h2>Apply mask to</h2>
+              <label class="shareEdit"><input type="checkbox" id="samRef" /> Reference</label>
+              <label class="shareEdit"><input type="checkbox" id="samTarget" /> Target</label>
+              <label class="shareEdit"
+                ><input type="checkbox" id="samBoth" /> Also keep scene for drafts</label
+              >
+              <p class="intro">Change versions separately for each role after applying.</p>
+              <button id="samView">Preview cutout</button>
+            </div>
+            <label id="samGrow" class="scopeLabel"
+              >Extend edges
+              <select id="samPadding">
+                <option value="0">None</option>
+                <option value="3" selected>3 px</option>
+                <option value="6">6 px</option>
+                <option value="12">12 px</option>
+              </select></label
+            >
+            <div class="row samActions">
+              <button id="samApply" class="primary" aria-keyshortcuts="Space">Apply cutout</button>
+              <button id="samCancel">Cancel</button>
+            </div>
+          </div>
+          <div id="cleanTools" class="inside" hidden>
+            <h1 id="eraseTitle">Erase with LaMa</h1>
+            <label class="shareEdit"><input type="checkbox" id="bothCleanups" /> Apply to both roles</label>
+            <p class="shareHelp" id="eraseHint"></p>
+            <label class="scopeLabel" id="baseChoice"
+              >Start from
+              <select id="eraseBase">
+                <option value="current">Saved cleanup</option>
+                <option value="original">Original image</option>
+              </select>
+            </label>
+            <button id="samErase" aria-keyshortcuts="S">Select area with SAM 3.1 <kbd>S</kbd></button>
+            <div class="row">
+              <label for="brush">Brush size</label><span class="grow"></span><span id="brushSize"></span>
+            </div>
+            <input type="range" id="brush" min="4" max="160" value="30" />
+            <div class="row"><button id="undo">Undo stroke</button><button id="wipe">Clear mask</button></div>
+            <p id="eraseInfo" class="intro" role="status"></p>
+            <button class="primary" id="repair" aria-keyshortcuts="Space">Preview removal</button>
+            <button id="backToMask" hidden>Edit mask</button>
+            <button id="stopErase">Cancel</button>
+            <button id="restore" class="link">Restore original image</button>
+          </div>
+          <div class="inside" id="selectionTools">
+            <div class="row heading">
+              <h1>Use this image as</h1>
+              <span class="grow"></span
+              ><button id="clear" class="link" title="Clear roles and crops. Keep cleanup.">Reset</button>
+            </div>
+            <p class="intro">Choose one or both roles. Crop and Erase apply to both by default.</p>
+            <div id="savedScope"></div>
+            <button id="samOpen" aria-keyshortcuts="S">
+              Select character <span>SAM 3.1 tuned</span><kbd>S</kbd>
+            </button>
+            <div id="roleCards"></div>
+            <button class="skip" id="skip">
+              <svg viewBox="0 0 24 24">
+                <circle cx="12" cy="12" r="9" />
+                <path d="m6 6 12 12" /></svg
+              >Skip this image<span class="grow"></span><kbd>X</kbd>
+            </button>
+            <div id="cropTools" hidden>
+              <div class="row">
+                <h2 id="cropName">Crop</h2>
+                <span class="grow"></span><button id="resetCrop" class="link">Full image</button>
+              </div>
+              <div id="cropBadge" hidden></div>
+              <p class="intro">Drag to select, then move the box or resize its edges.</p>
+              <label class="shareEdit"><input type="checkbox" id="bothCrops" /> Apply to both roles</label>
+              <p class="shareHelp" id="cropHelp"></p>
+              <div class="row">
+                <button id="copyCrop">Copy other crop</button><span class="grow"></span
+                ><button id="cancelCrop">Cancel</button
+                ><button class="primary" id="applyCrop" aria-keyshortcuts="Space">Apply</button>
+              </div>
+            </div>
+            <div id="counts"></div>
+          </div>
+          <div class="foot">
+            <button class="primary" id="next">Next unmarked image &nbsp; →</button>
+            <a class="batchLink descriptionLink" href="/descriptions">Review descriptions <span>→</span></a>
+          </div>
+        </aside>
+      </div>
+    </section>
+    <section id="batch" hidden>
+      <div class="batchHeading row">
+        <div>
+          <h1>Generate drafts</h1>
+          <p>
+            Match different views of the same character. Each draft describes the edits from reference to
+            target.
+          </p>
+        </div>
+        <div class="grow"></div>
+        <a href="/" class="back">← Select images</a>
+      </div>
+      <div class="matchControls">
+        <label
+          >Character<select id="batchFolder">
+            <option value="">All marked characters</option>
+          </select></label
+        >
+        <label
+          >References per target<select id="matchCount">
+            <option value="4">Visual · up to 4</option>
+            <option value="5" selected>Visual · up to 5</option>
+            <option value="6">Visual · up to 6</option>
+            <option value="1">Rotate · 1 reference</option>
+          </select></label
+        >
+        <p id="matchHint"></p>
+      </div>
+      <div class="summary" id="summary"></div>
+      <div class="queueLayout">
+        <section id="overview">
+          <div class="row">
+            <h2>Pairing preview</h2>
+            <div class="grow"></div>
+            <span class="muted" id="reviewed"></span>
+          </div>
+          <div id="results"></div>
+        </section>
+        <aside id="run">
+          <h2>Draft with Muse</h2>
+          <label class="magicOption">
+            <input id="magicPrompt" type="checkbox" checked aria-describedby="magicHelp" />Magic Prompt
+          </label>
+          <p class="muted" id="magicHelp">
+            Muse compares both images. Magic Prompt expands the edit using the reference.
+            Uncheck to have Muse write the JSON directly.
+          </p>
+          <label for="guidance">Instructions for all new drafts <span>(optional)</span></label>
+          <textarea
+            rows="4"
+            id="guidance"
+            maxlength="1000"
+            placeholder="For example, pay special attention to gaze and hand position."
+          ></textarea>
+          <div id="runInfo" role="status"></div>
+          <button id="pilot" hidden>Try 5 drafts</button>
+          <button class="primary" id="start" disabled>Generate drafts</button
+          ><a id="reviewDrafts" href="/editor?queue=1" class="batchLink">Review drafts →</a>
+        </aside>
+      </div>
+    </section>
+    <div role="status" id="toast" hidden></div>
+  </body>
+</html>

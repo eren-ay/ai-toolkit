@@ -1,0 +1,1200 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Character study · Ideogram 4.6</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #101317;
+        --panel: #191d24;
+        --card: #1d232a;
+        --edge: #343c45;
+        --muted: #a9b6c4;
+        --ink: #f3f5f8;
+        --sea: #7be4cd;
+        --purple: #c5b9ff;
+        --blue: #9bcaff;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: var(--bg);
+        font:
+          15px/1.5 system-ui,
+          -apple-system,
+          sans-serif;
+      }
+      button,
+      select {
+        font: inherit;
+        background: var(--panel);
+        color: inherit;
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        padding: 8px 12px;
+        cursor: pointer;
+      }
+      select {
+        padding-right: 14px;
+        max-width: 100%;
+        text-overflow: ellipsis;
+      }
+      button:hover,
+      select:hover,
+      button[aria-pressed='true'] {
+        border-color: var(--sea);
+        background: #213431;
+        color: var(--sea);
+      }
+      a {
+        color: var(--sea);
+        text-decoration: none;
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+      a,
+      button {
+        touch-action: manipulation;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: clamp(23px, 2.4vw, 34px);
+        letter-spacing: -0.035em;
+      }
+      h2 {
+        font-size: 20px;
+        letter-spacing: -0.02em;
+      }
+      main,
+      .bar {
+        max-width: 1680px;
+        margin: auto;
+        padding: 0 clamp(12px, 2.5vw, 42px);
+      }
+      main {
+        padding-bottom: 70px;
+      }
+      header {
+        border-bottom: 1px solid var(--edge);
+        background: #13171c;
+        margin-bottom: 20px;
+      }
+      .bar,
+      .line {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+      }
+      .bar {
+        min-height: 54px;
+        font-size: 14px;
+      }
+      .bar b {
+        font-size: 16px;
+        font-weight: 650;
+      }
+      .logo {
+        width: 21px;
+        height: 21px;
+        display: inline-block;
+        box-shadow: inset 0 0 0 2px var(--sea);
+        border-radius: 6px;
+        position: relative;
+      }
+      .logo:after {
+        content: '';
+        width: 11px;
+        height: 11px;
+        position: absolute;
+        bottom: -3px;
+        right: -3px;
+        border: 2px solid var(--purple);
+        background: var(--bg);
+        border-radius: 4px;
+      }
+      .muted,
+      .sub,
+      small {
+        color: var(--muted);
+      }
+      .push {
+        margin-left: auto;
+      }
+      .sub {
+        font-size: 13px;
+      }
+      .tag {
+        font: 600 11px system-ui;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+        color: var(--sea);
+      }
+      .note {
+        background: #142723;
+        border: 1px solid #2d514c;
+        border-radius: 10px;
+        padding: 12px 16px;
+        margin: 15px 0;
+        font-size: 14px;
+      }
+      .note strong {
+        color: var(--sea);
+        display: block;
+        margin-bottom: 3px;
+      }
+      .strip {
+        display: flex;
+        gap: 7px;
+        max-width: 100%;
+        overflow: auto;
+        scrollbar-width: thin;
+        padding: 13px 0 10px;
+      }
+      .strip button {
+        white-space: nowrap;
+        font-size: 14px;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        justify-content: space-between;
+        margin: 6px 0 14px;
+      }
+      .toggle {
+        display: flex;
+      }
+      .toggle button {
+        padding: 6px 13px;
+        font-size: 14px;
+        border-radius: 0;
+      }
+      .toggle button:first-child {
+        border-radius: 7px 0 0 7px;
+      }
+      .toggle button:last-child {
+        border-radius: 0 7px 7px 0;
+        border-left: 0;
+      }
+      .controls select {
+        padding: 6px;
+        font-size: 14px;
+      }
+      .pickers {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+        margin: 10px 0 14px;
+      }
+      .pick {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+      .pick select {
+        min-width: 0;
+        width: 100%;
+        font-size: 14px;
+      }
+      .pill {
+        display: grid;
+        place-items: center;
+        flex: 0 0 26px;
+        height: 26px;
+        color: var(--blue);
+        background: #203552;
+        border-radius: 7px;
+        font-weight: 700;
+      }
+      .pill.b {
+        color: var(--sea);
+        background: #1e3932;
+      }
+      .gallery {
+        display: grid;
+        gap: 12px;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+      }
+      figure {
+        margin: 0;
+        min-width: 0;
+        background: var(--panel);
+        border: 1px solid var(--edge);
+        border-radius: 12px;
+        overflow: hidden;
+      }
+      figcaption {
+        padding: 9px 11px;
+        font-size: 14px;
+        font-weight: 610;
+        display: flex;
+        gap: 7px;
+        justify-content: space-between;
+        align-items: center;
+      }
+      figcaption span {
+        font-size: 12px;
+        font-weight: 400;
+        color: var(--muted);
+      }
+      figure[data-label='A'] figcaption {
+        color: var(--blue);
+      }
+      figure[data-label='B'] figcaption {
+        color: var(--sea);
+      }
+      .picture {
+        width: 100%;
+        display: block;
+        padding: 0;
+        position: relative;
+        aspect-ratio: 4/5;
+        border: 0;
+        background: #090c10;
+        overflow: hidden;
+        border-radius: 0;
+      }
+      .picture:hover {
+        background: #090c10;
+      }
+      .picture img {
+        display: block;
+        object-fit: contain;
+        width: 100%;
+        height: 100%;
+      }
+      .picture:focus-visible {
+        outline: 3px solid var(--sea);
+        outline-offset: -3px;
+      }
+      .picture.face {
+        aspect-ratio: 1;
+      }
+      .picture.face img {
+        height: auto;
+        max-width: none;
+        position: absolute;
+      }
+      .foot {
+        padding: 10px 12px;
+        font-size: 13px;
+        color: var(--muted);
+        line-height: 1.5;
+        overflow-wrap: anywhere;
+      }
+      .foot strong {
+        font-size: 14px;
+        font-weight: 600;
+        color: var(--ink);
+      }
+      .score {
+        font-variant-numeric: tabular-nums;
+        color: var(--ink);
+      }
+      .faceinput {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+      }
+      .faceinput .picture {
+        width: 66px;
+        flex-shrink: 0;
+        aspect-ratio: 1;
+        border-radius: 7px;
+      }
+      #prompt {
+        margin-top: 14px;
+      }
+      .text {
+        max-width: 90ch;
+      }
+      details {
+        border: 1px solid var(--edge);
+        padding: 13px 16px;
+        background: var(--panel);
+        border-radius: 10px;
+        margin-top: 12px;
+      }
+      summary {
+        cursor: pointer;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      details[open] summary {
+        margin-bottom: 10px;
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        font-size: 13px;
+        text-align: right;
+        white-space: nowrap;
+        font-variant-numeric: tabular-nums;
+      }
+      td,
+      th {
+        padding: 9px 13px;
+        border-bottom: 1px solid var(--edge);
+      }
+      th {
+        font-size: 12px;
+        color: var(--muted);
+        font-weight: 500;
+        position: sticky;
+        top: 0;
+        background: var(--panel);
+      }
+      td:first-child,
+      th:first-child {
+        text-align: left;
+      }
+      tr:hover {
+        background: var(--card);
+      }
+      .scroll {
+        overflow: auto;
+        max-height: 455px;
+      }
+      .pos {
+        color: var(--sea);
+      }
+      .neg {
+        color: #f9b8a6;
+      }
+      .notes {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+        margin-top: 16px;
+        font-size: 14px;
+        color: var(--muted);
+      }
+      .notes h3 {
+        color: var(--ink);
+        font-size: 15px;
+      }
+      .notes p {
+        margin: 5px 0 10px;
+      }
+      dialog {
+        max-width: 99vw;
+        max-height: 99vh;
+        margin: auto;
+        background: #141a22;
+        color: var(--ink);
+        border: 1px solid var(--edge);
+        padding: 8px;
+        border-radius: 10px;
+      }
+      dialog::backdrop {
+        background: #000e;
+      }
+      dialog img {
+        display: block;
+        max-height: 83vh;
+        max-width: 93vw;
+        object-fit: contain;
+        margin: auto;
+      }
+      dialog img.native {
+        max-width: none;
+        max-height: none;
+      }
+      #close {
+        padding: 5px 12px;
+      }
+      #caption {
+        max-width: 65vw;
+      }
+      @media (max-width: 980px) {
+        .gallery {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 8px;
+        }
+        .gallery .picture {
+          aspect-ratio: 1/1.15;
+        }
+        .gallery .picture.face {
+          aspect-ratio: 1;
+        }
+        .notes {
+          grid-template-columns: 1fr;
+          gap: 0;
+        }
+        .gallery figure:nth-child(3),
+        .gallery figure:nth-child(4) {
+          grid-row: 1;
+        }
+      }
+      @media (max-width: 630px) {
+        .bar {
+          font-size: 12px;
+        }
+        .bar .muted {
+          display: none;
+        }
+        header {
+          margin-bottom: 12px;
+        }
+        .pickers {
+          grid-template-columns: 1fr;
+          gap: 8px;
+        }
+        .foot,
+        figcaption {
+          font-size: 12px;
+          padding: 7px 8px;
+        }
+        .foot strong {
+          font-size: 13px;
+        }
+        .gallery .picture {
+          aspect-ratio: 4/5;
+        }
+        figcaption span {
+          display: none;
+        }
+        .note {
+          font-size: 13px;
+        }
+        body {
+          font-size: 14px;
+        }
+        .faceinput {
+          display: block;
+        }
+        .faceinput .picture {
+          width: 48px;
+        }
+        .line {
+          gap: 7px;
+        }
+        .sub {
+          font-size: 12px;
+        }
+        details {
+          padding: 10px;
+        }
+      }
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        align-items: center;
+        margin: 8px 0 10px;
+      }
+      .actions button {
+        padding: 5px 9px;
+        font-size: 13px;
+      }
+      .actions .tag {
+        margin-right: 3px;
+      }
+      .guide {
+        font-size: 13px;
+        color: var(--muted);
+        margin: 8px 0 0;
+      }
+      #validation section {
+        padding: 9px 0;
+        border-bottom: 1px solid var(--edge);
+      }
+      #validation section:last-child {
+        border: 0;
+      }
+      .tech {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      #validation .callout {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin: 8px 0;
+      }
+      #validation .callout span {
+        padding: 6px 10px;
+        border: 1px solid var(--edge);
+        border-radius: 6px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      code {
+        color: #cde8f5;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        user-select: all;
+        font:
+          12px/1.5 ui-monospace,
+          monospace;
+      }
+      #inputs > div {
+        min-width: 0;
+      }
+      .replay {
+        background: var(--bg);
+        border: 1px solid var(--edge);
+        border-radius: 8px;
+        padding: 10px;
+        margin-top: 10px;
+      }
+      .replay .tag {
+        display: block;
+        margin-bottom: 6px;
+      }
+      .replay span.sub {
+        display: block;
+        margin-top: 8px;
+      }
+      .guidebar {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 14px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <i class="logo"></i><b>Character study</b><span class="muted"> / Ideogram 4.6 Heretic · NF4</span
+        ><a class="push" href="http://localhost:8675/jobs/fusion" target="_blank" rel="noreferrer">Ostris runs ↗</a>
+      </div>
+    </header>
+    <main>
+      <div class="line">
+        <h1>Reference consistency</h1>
+        <span class="push sub" id="count"></span>
+      </div>
+      <div class="note" id="summary"></div>
+      <nav id="scenes" class="strip" aria-label="Edit"></nav>
+      <div class="controls">
+        <div class="line">
+          <h2 id="case"></h2>
+          <label class="sub"
+            >Seed
+            <select id="seed"></select
+          ></label>
+        </div>
+        <div class="toggle" aria-label="Magnification">
+          <button id="full">Full image</button><button id="face">Faces</button>
+        </div>
+      </div>
+      <div class="actions">
+        <span class="tag">Compare</span> <button id="chosen">Face guidance</button
+        ><button id="contrast">Add portrait</button><button id="weights">Add LoRA</button
+        ><button id="fused">Add fusion</button><button id="hires">Resolution</button
+        ><button id="higuide">High-res guidance</button>
+        <a id="checklink" class="sub push" href="#validation" hidden>Fresh-seed results ↓</a>
+      </div>
+      <div class="pickers">
+        <label class="pick"
+          ><span class="pill">A</span
+          ><select id="a" aria-label="First render"></select
+        ></label>
+        <label class="pick"
+          ><span class="pill b">B</span
+          ><select id="b" aria-label="Second render"></select
+        ></label>
+      </div>
+      <div class="gallery" id="photos"></div>
+      <div id="prompt"></div>
+      <div id="comment" class="note" hidden></div>
+      <details id="info">
+        <summary>Instructions, inputs and replay commands</summary>
+        <div id="inputs" class="notes"></div>
+      </details>
+      <details id="validation" hidden open>
+        <summary>Fresh-seed results</summary>
+        <div class="line">
+          <p class="sub">Two additional seeds per edit, with matching references and settings in each row.</p>
+          <select id="subset" aria-label="Results subset">
+            <option value="all">All edits</option>
+            <option value="single">One image</option>
+            <option value="dual">Full + face</option>
+            <option value="char1">Char 1</option>
+            <option value="char5">Char 5</option>
+            <option value="fireside">Two fireside edits</option>
+            <optgroup id="casefilters" label="Individual edits"></optgroup>
+          </select>
+        </div>
+        <div class="callout" id="facts"></div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Method</th>
+                <th>Faces scored</th>
+                <th>SFace</th>
+                <th>AdaFace</th>
+                <th>Pose error</th>
+                <th>Shape overlap</th>
+                <th>Seconds</th>
+              </tr>
+            </thead>
+            <tbody id="validationBody"></tbody>
+          </table>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Change</th>
+                <th>Matched</th>
+                <th>SFace wins</th>
+                <th>Δ SFace</th>
+                <th>Δ SFace vs target</th>
+                <th>Δ Pose error</th>
+                <th>Δ Seconds</th>
+              </tr>
+            </thead>
+            <tbody id="effects"></tbody>
+          </table>
+        </div>
+        <p class="tech">
+          Gallery and target gains count cases where guidance raised SFace over the same base render. Only pairs with
+          two detected faces count. Portrait comparisons include one additional instruction identifying the second
+          photo. Timing covers one warm render on GPU 0. The standard LoRA used both characters. The fusion test used
+          Char 1 only. Test photos stayed out of training. Each comparison covers edits of the same two characters.
+          Multiple variants share a scene or subject. The Char 5 results for the Char 1 fusion model check transfer to
+          one unseen identity.
+        </p>
+        <p class="guide" id="sheets" hidden>
+          <a href="results-faces.jpg">Faces · seed 1</a> · <a href="results-full.jpg">Full · seed 1</a> ·
+          <a href="results-faces-2.jpg">Faces · seed 2</a> · <a href="results-full-2.jpg">Full · seed 2</a>
+        </p>
+        <p class="guide">
+          <a href="validation.csv">All measurements (CSV)</a> · <a href="validation.json">Paired scores (JSON)</a> ·
+          <a href="designs/plan.txt">Evaluation plan</a> · <a href="audit.json">Training audit</a>
+        </p>
+      </details>
+      <details id="analysis">
+        <summary>Matched comparisons</summary>
+        <p class="sub">
+          Each row compares available outputs with the base model for the same edit, reference mode and seed. Rows that
+          change the prompt, reference or resolution test the entire workflow. Use Add LoRA and Add fusion to isolate
+          the extra effect of the weights. Compare rows with the same inputs.
+        </p>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Variant</th>
+                <th>Scored</th>
+                <th>SFace wins</th>
+                <th>Δ SFace</th>
+                <th>Δ AdaFace</th>
+                <th>Δ SFace vs target</th>
+                <th>Δ Pose error</th>
+              </tr>
+            </thead>
+            <tbody id="stats"></tbody>
+          </table>
+        </div>
+      </details>
+      <div class="notes">
+        <div>
+          <h3>How to read the scores</h3>
+          <p>
+            Each face score is the mean cosine similarity to other marked views of the same character. Larger is closer.
+            Scores are not probabilities. Lighting, head angle, makeup and face size can change them. SFace stayed
+            outside training and guidance. Some variants use AdaFace directly.
+          </p>
+          <p>
+            Pose error measures the distance from predicted to visible target body landmarks in normalized image
+            coordinates. Missing landmarks count as 0.25, also the maximum per landmark. Smaller is better. The desired
+            photo informed the instruction and the evaluation. Its pixels and pose never enter the sampler.
+          </p>
+        </div>
+        <div>
+          <h3>What the model sees</h3>
+          <p>
+            Full reference uses the original marked view. Full + face adds a close-up from another marked photo and a
+            sentence identifying it as a face reference. The zoom option uses a crop of the first photo. Click a picture
+            to open it. Use the arrow keys to compare the images.
+          </p>
+          <p>
+            All training pairs come from marked views. Neither the test photos nor the additional face references
+            entered training. The gallery includes similar scenes. Only two characters were available, so results on new
+            identities remain uncertain.
+          </p>
+        </div>
+      </div>
+    </main>
+    <dialog id="light">
+      <div class="line" style="margin-bottom: 6px">
+        <span id="caption"></span><button class="push" id="size">Actual size</button
+        ><button id="close" aria-label="Close">×</button>
+      </div>
+      <img id="big" alt="Full size" />
+    </dialog>
+    <script>
+      const D = /*DATA*/ {};
+      document.getElementById('sheets').hidden = !D.sheets;
+      const el = (s) => document.getElementById(s),
+        esc = (s) =>
+          String(s ?? '')
+            .replaceAll('&', '&amp;')
+            .replaceAll('<', '&lt;')
+            .replaceAll('>', '&gt;')
+            .replaceAll('"', '&quot;');
+      const arr = (n) => Array.from(new Set(n)),
+        fmt = (n) => (Number.isFinite(n) ? n.toFixed(3) : '—');
+      const combo = (s) => D.names[s.model] + ' · ' + (D.methods[s.method] || s.method);
+      const opt = (k, label) => '<option value="' + esc(k) + '">' + esc(label) + '</option>';
+      const available = Object.keys(D.scenes).filter((k) => D.samples.some((s) => s.scene === k));
+      const hash = new URLSearchParams(location.hash.slice(1));
+      let scene = available.includes(hash.get('case')) ? hash.get('case') : available[0];
+      let face = hash.get('zoom') === 'face',
+        a = hash.get('a') || D.review.first || 'base/compact',
+        b = hash.get('b') || D.review.second || 'identity_072/compact',
+        seed = Number(hash.get('seed')),
+        rows = [],
+        links = [],
+        large = 0;
+      el('summary').innerHTML =
+        '<strong>' +
+        esc(D.review.heading || 'Pilot results') +
+        '</strong> ' +
+        esc(
+          D.review.note || 'Use the selectors to compare matched tests. Examine the face, framing and pose together.',
+        );
+      el('count').textContent = D.samples.length + ' renders · ' + available.length + ' edits';
+      function box(file, title, zoom, explicit) {
+        const im = D.media[file],
+          b = explicit || im?.box;
+        let style = '';
+        const i = links.length;
+        links.push({ file, title });
+        if (zoom && b && im?.w) {
+          const [x, y, w, h] = b,
+            scale = Math.max(w, h) * (explicit ? 1 : 1.63);
+          style =
+            'width:' +
+            (100 * im.w) / scale +
+            '%;left:' +
+            (50 - (100 * (x + w / 2)) / scale) +
+            '%;top:' +
+            (50 - (100 * (y + h / 2)) / scale) +
+            '%';
+        }
+        return (
+          '<button class="picture ' +
+          (style ? 'face' : '') +
+          '" data-img="' +
+          i +
+          '" aria-label="Enlarge ' +
+          esc(title) +
+          '"><img alt="' +
+          esc(title) +
+          '" src="' +
+          esc(file) +
+          '" style="' +
+          style +
+          '"></button>'
+        );
+      }
+      function ref(k, title) {
+        const r = D.refs[k];
+        return (
+          '<figure><figcaption>' +
+          title +
+          '<span>' +
+          r.kind +
+          '</span></figcaption>' +
+          box(r.file, title, face) +
+          '<div class="foot"><strong>' +
+          esc(r.name) +
+          '</strong> · ' +
+          r.size.join(' × ') +
+          '</div></figure>'
+        );
+      }
+      function output(s, title) {
+        const t = combo(s);
+        const guide = s.steps == null ? '' : ' · ' + s.steps + ' guided steps';
+        return (
+          '<figure data-label="' +
+          title +
+          '"><figcaption>' +
+          title +
+          '<span>' +
+          s.width +
+          ' × ' +
+          s.height +
+          '</span></figcaption>' +
+          box(s.file, t, face) +
+          '<div class="foot"><strong>' +
+          esc(t) +
+          '</strong><br><span class="score">SFace ' +
+          fmt(s.same?.[0]) +
+          ' · Ada ' +
+          fmt(s.same?.[1]) +
+          '</span><br>Pose error ' +
+          fmt(s.pose) +
+          guide +
+          ' · <a target="_blank" href="' +
+          esc(s.file.replace('.png', '.json')) +
+          '">JSON ↗</a></div></figure>'
+        );
+      }
+      function command(s) {
+        const mode = {
+          confirm: 'guided',
+          confirm_fusion: 'fusion',
+          confirm_lora: 'lora',
+          g12: 'initial',
+          larger_guided: 'large',
+        }[s.model];
+        if (!mode || !['compact', 'edit'].includes(s.method) || !/^[a-z]+$/.test(s.scene)) return '';
+        const extra = s.seed === D.scenes[s.scene].seed + 809 ? ' --second-seed' : '';
+        const single = s.method === 'edit' ? ' --single' : '';
+        const cmd =
+          'cd /ssd1/projects/ai-toolkit && CUDA_VISIBLE_DEVICES=0 .venv/bin/python scripts/ideogram_fusion/demo.py --case ' +
+          s.scene +
+          ' --mode ' +
+          mode +
+          single +
+          extra;
+        return (
+          '<div class="replay"><span class="tag">Reproduce with base control</span><code>' +
+          esc(cmd) +
+          '</code><span class="sub">Click to select the command. It uses GPU 0 and writes new files under replays. For repeatable comparisons on this PC, add --repeatable to both commands.</span></div>'
+        );
+      }
+      function input(s, title) {
+        let html = '<div><h3>' + title + ' · ' + esc(combo(s)) + '</h3><p>' + esc(s.prompt) + '</p>';
+        s.refs.forEach((k, i) => {
+          const r = D.refs[k],
+            crop = s.boxes[i],
+            exact = crop ? [crop[0], crop[1], crop[2] - crop[0], crop[3] - crop[1]] : null;
+          html +=
+            '<div class="faceinput">' +
+            box(r.file, r.name, !!crop, exact) +
+            '<span>Image ' +
+            (i + 1) +
+            ' · ' +
+            r.name +
+            '<br>' +
+            (s.boxes[i] ? 'Face detail' : r.kind) +
+            '</span></div>';
+        });
+        return (
+          html +
+          '<p><a target="_blank" href="' +
+          esc(s.file.replace('.png', '.json')) +
+          '">All instructions and settings ↗</a></p>' +
+          command(s) +
+          '</div>'
+        );
+      }
+      function render() {
+        links = [];
+        const t = D.scenes[scene],
+          items = D.samples.filter((s) => s.scene === scene);
+        el('scenes').innerHTML = available
+          .map(
+            (k) =>
+              '<button data-case="' +
+              k +
+              '" aria-pressed="' +
+              (k === scene) +
+              '">' +
+              esc(D.scenes[k].title) +
+              '</button>',
+          )
+          .join('');
+        const seeds = arr(items.map((s) => s.seed)).sort((x, y) => x - y);
+        if (!seeds.includes(seed)) {
+          const preferred = t.seed + (Number(D.review.offset) || 0);
+          seed = seeds.includes(preferred) ? preferred : seeds.includes(t.seed) ? t.seed : seeds[0];
+        }
+        rows = items.filter((s) => s.seed === seed);
+        el('case').textContent = 'Char ' + t.ref[0] + ' · ' + t.title;
+        el('seed').innerHTML = seeds.map((n) => opt(n, n + (n === t.seed ? ' · Initial' : ' · New'))).join('');
+        el('seed').value = seed;
+        const g = new Map();
+        const group = (s) =>
+          s.model === 'base'
+            ? 'Base controls'
+            : s.model.startsWith('confirm')
+              ? 'New seeds'
+              : s.model.match(/_[0-9]{3}$/)
+                ? 'Training checkpoints'
+                : s.model.match(/^(g[0-9]+|soft|early|hybrid.*)$/)
+                  ? 'Face guidance'
+                  : 'Input and attention tests';
+        for (const r of rows) {
+          const label = group(r);
+          if (!g.has(label)) g.set(label, []);
+          g.get(label).push(r);
+        }
+        const options = Array.from(
+          g,
+          ([label, choices]) =>
+            '<optgroup label="' + label + '">' + choices.map((s) => opt(s.combo, combo(s))).join('') + '</optgroup>',
+        ).join('');
+        const can = (key) => items.some((i) => i.combo === key);
+        el('weights').hidden = !can('confirm_lora/compact') && !can('hybriduniform/compact');
+        el('fused').hidden = !can('confirm_fusion/compact') && !can('hybrididentity/compact');
+        el('hires').hidden = !can('larger/compact');
+        el('higuide').hidden = !can('larger_guided/compact');
+        el('contrast').hidden = !can('base/compact') || !can('base/edit');
+        const choose = (sel, alternates) =>
+          [sel, ...alternates].map((k) => rows.find((r) => r.combo === k)).find(Boolean);
+        const first = choose(a, [D.review.first, 'base/compact', 'base/edit', 'base/original']) || rows[0];
+        let second =
+          choose(b, ['confirm/compact', D.review.second, 'identity_072/compact', 'base/edit', 'base/compact']) ||
+          rows.at(-1);
+        if (second.combo === first.combo && (!rows.some((i) => i.combo === a) || !rows.some((i) => i.combo === b)))
+          second = rows.find((r) => r.combo !== first.combo) || second;
+        a = first.combo;
+        b = second.combo;
+        for (const id of ['a', 'b']) {
+          el(id).innerHTML = options;
+          el(id).value = id === 'a' ? a : b;
+        }
+        el('face').setAttribute('aria-pressed', face);
+        el('full').setAttribute('aria-pressed', !face);
+        el('photos').innerHTML =
+          ref(t.ref, 'Reference') + ref(t.target, 'Desired result') + output(first, 'A') + output(second, 'B');
+        const common = first.prompt === second.prompt;
+        el('prompt').innerHTML =
+          '<p class="text"><span class="tag">' +
+          (common ? 'Instruction' : 'A') +
+          '</span> ' +
+          esc(first.prompt) +
+          '</p>' +
+          (common ? '' : '<p class="text"><span class="tag">B</span> ' + esc(second.prompt) + '</p>');
+        el('inputs').innerHTML = input(first, 'A') + input(second, 'B');
+        const note = D.review.notes?.[scene];
+        el('comment').hidden = !note;
+        el('comment').textContent = note || '';
+        history.replaceState(
+          null,
+          '',
+          '#' + new URLSearchParams({ case: scene, seed, a, b, zoom: face ? 'face' : 'full' }),
+        );
+      }
+      function preset(pairings) {
+        const items = D.samples.filter((r) => r.scene === scene);
+        for (const [x, y] of pairings) {
+          const both = items.filter((s) => s.combo === y && items.some((t) => t.combo === x && s.seed === t.seed));
+          if (!both.length) continue;
+          a = x;
+          b = y;
+          seed = both.find((s) => s.seed === seed)?.seed || both[0].seed;
+          render();
+          return;
+        }
+      }
+      function validation() {
+        const table = D.validation?.[el('subset').value];
+        if (!table?.base?.n || !D.validation?.all?.confirm?.n) return;
+        el('validation').hidden = false;
+        el('checklink').hidden = false;
+        const v = table.confirm.against_base,
+          l = table.confirm_lora.against_guidance,
+          f = table.confirm_fusion.against_guidance;
+        const effects = [
+          ['Add portrait to base', table.base.portrait],
+          ['Add guidance', v],
+          ['Add portrait with guidance', table.confirm.portrait],
+          ['Add standard LoRA to guidance', l],
+          ['Add Char 1 LoRA and fusion to guidance', f],
+        ];
+        const n = table.base.n;
+        const complete = Object.values(table).every((r) => r.n === n);
+        el('facts').innerHTML =
+          (!complete ? '<span>Checks in progress</span>' : '') +
+          '<span>Gallery gains <b>' +
+          v.wins +
+          ' / ' +
+          v.valid +
+          '</b></span><span>Target gains <b>' +
+          v.target_wins +
+          ' / ' +
+          v.target_valid +
+          '</b></span><span>Mean gallery change ' +
+          diff(v.sface, false, 'b') +
+          '</span>' +
+          (l.valid ? '<span>Added LoRA ' + diff(l.sface, false, 'b') + '</span>' : '') +
+          (f.valid ? '<span>Added Char 1 weights ' + diff(f.sface, false, 'b') + '</span>' : '');
+        el('effects').innerHTML = effects
+          .filter(([, r]) => r.total)
+          .map(
+            ([title, r]) =>
+              '<tr><td>' +
+              title +
+              '</td><td>' +
+              r.total +
+              '</td><td>' +
+              r.wins +
+              '/' +
+              r.valid +
+              '</td>' +
+              diff(r.sface) +
+              diff(r.target) +
+              diff(r.pose, true) +
+              diff(r.seconds, true) +
+              '</tr>',
+          )
+          .join('');
+        el('validationBody').innerHTML = Object.values(table)
+          .filter((r) => r.n)
+          .map(
+            (r) =>
+              '<tr><td>' +
+              esc(r.label) +
+              '</td><td>' +
+              r.measured +
+              '/' +
+              r.n +
+              '</td><td>' +
+              fmt(r.sface) +
+              '</td><td>' +
+              fmt(r.ada) +
+              '</td><td>' +
+              fmt(r.pose) +
+              '</td><td>' +
+              fmt(r.silhouette) +
+              '</td><td>' +
+              fmt(r.seconds) +
+              '</td></tr>',
+          )
+          .join('');
+      }
+      el('casefilters').innerHTML = available.map((k) => opt('case_' + k, D.scenes[k].title)).join('');
+      el('subset').onchange = validation;
+      el('checklink').onclick = (e) => {
+        e.preventDefault();
+        el('validation').open = true;
+        el('validation').scrollIntoView({ behavior: 'smooth' });
+      };
+      el('chosen').onclick = () =>
+        preset([
+          ['base/compact', 'confirm/compact'],
+          [D.review.first, D.review.second],
+          ['base/edit', 'base/compact'],
+        ]);
+      el('contrast').onclick = () => preset([['base/edit', 'base/compact']]);
+      function adapter(model, dev) {
+        const mode = a.endsWith('/edit') && b.endsWith('/edit') ? 'edit' : 'compact';
+        preset([
+          ['confirm/' + mode, model + '/' + mode],
+          ['g12/' + mode, dev + '/' + mode],
+        ]);
+      }
+      el('weights').onclick = () => adapter('confirm_lora', 'hybriduniform');
+      el('fused').onclick = () => adapter('confirm_fusion', 'hybrididentity');
+      el('hires').onclick = () => preset([['base/compact', 'larger/compact']]);
+      el('higuide').onclick = () => preset([['larger/compact', 'larger_guided/compact']]);
+      function show(i) {
+        large = (i + links.length) % links.length;
+        const r = links[large];
+        el('big').src = r.file;
+        el('caption').textContent = r.title;
+        if (!el('light').open) el('light').showModal();
+      }
+      function diff(n, lower = false, tag = 'td') {
+        const cls = !Number.isFinite(n) || Math.abs(n) < 0.0005 ? '' : (lower ? n < 0 : n > 0) ? 'pos' : 'neg';
+        const value =
+          Number.isFinite(n) && n !== 0 && Math.abs(n) < 0.0005
+            ? n > 0
+              ? '+' + n.toFixed(6)
+              : n.toFixed(6)
+            : (n > 0 ? '+' : '') + fmt(n);
+        return '<' + tag + ' class="' + cls + '">' + esc(value) + '</' + tag + '>';
+      }
+      el('stats').innerHTML = D.stats
+        .map(
+          (s) =>
+            '<tr><td>' +
+            esc(D.names[s.label]) +
+            '</td><td>' +
+            s.valid +
+            '/' +
+            s.n +
+            '</td><td>' +
+            s.sface_wins +
+            '/' +
+            s.valid +
+            '</td>' +
+            diff(s.same[0]) +
+            diff(s.same[1]) +
+            diff(s.target[0]) +
+            diff(s.pose, true) +
+            '</tr>',
+        )
+        .join('');
+      document.addEventListener('click', (e) => {
+        const trg = e.target.closest('button');
+        if (!trg) return;
+        if (trg.dataset.img !== undefined) show(Number(trg.dataset.img));
+        if (trg.dataset.case) {
+          const x = el('scenes').scrollLeft,
+            offset = seed - D.scenes[scene].seed;
+          scene = trg.dataset.case;
+          seed = D.scenes[scene].seed + offset;
+          render();
+          el('scenes').scrollLeft = x;
+        }
+      });
+      document.addEventListener('keydown', (e) => {
+        if (el('light').open && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+          e.preventDefault();
+          const n = large < 4 ? 4 : links.length;
+          show((large + (e.key === 'ArrowRight' ? 1 : -1) + n) % n);
+        }
+      });
+      el('size').onclick = () => {
+        el('size').textContent = el('big').classList.toggle('native') ? 'Fit to screen' : 'Actual size';
+      };
+      el('light').onclose = () => {
+        el('big').classList.remove('native');
+        el('size').textContent = 'Actual size';
+      };
+      el('close').onclick = () => el('light').close();
+      el('light').onclick = (e) => {
+        if (e.target === el('light')) el('light').close();
+      };
+      el('face').onclick = () => {
+        face = true;
+        render();
+      };
+      el('full').onclick = () => {
+        face = false;
+        render();
+      };
+      el('seed').onchange = (e) => {
+        seed = Number(e.target.value);
+        render();
+      };
+      el('a').onchange = (e) => {
+        a = e.target.value;
+        render();
+      };
+      el('b').onchange = (e) => {
+        b = e.target.value;
+        render();
+      };
+      validation();
+      render();
+    </script>
+  </body>
+</html>

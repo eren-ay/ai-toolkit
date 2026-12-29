@@ -350,7 +350,7 @@ class Ideogram4EmbedScalar(nn.Module):
         x = x.to(torch.float32)
         scaled = 1e4 * (x - self.range_min) / (self.range_max - self.range_min)
         emb = _sinusoidal_embedding(scaled, self.dim)
-        emb = emb.to(self.mlp_in.weight.dtype)
+        emb = emb.to(self.mlp_in.bias.dtype)
         emb = F.silu(self.mlp_in(emb))
         return self.mlp_out(emb)
 
@@ -489,7 +489,9 @@ class Ideogram4Transformer2DModel(nn.Module, OstrisModelMixin):
 
     @property
     def dtype(self) -> torch.dtype:
-        return next(self.parameters()).dtype
+        # NF4 projections store two values per byte, but their biases
+        # retain the floating point compute dtype.
+        return self.input_proj.bias.dtype
 
     def enable_gradient_checkpointing(self):
         self.gradient_checkpointing = True
@@ -552,7 +554,7 @@ class Ideogram4Transformer2DModel(nn.Module, OstrisModelMixin):
         batch_size, seq_len, in_channels = x.shape
         assert in_channels == self.config.in_channels
 
-        param_dtype = self.input_proj.weight.dtype
+        param_dtype = self.dtype
         x = x.to(param_dtype)
         t = t.to(param_dtype)
         llm_features = llm_features.to(param_dtype)

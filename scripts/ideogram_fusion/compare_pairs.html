@@ -1,0 +1,64 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>72 vs 432 · Character consistency</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1650px;background:#101318;color:#e9eef3;font:16px/1.5 system-ui;padding:18px 24px 60px}button,a{color:#8ee6d5}a{text-underline-offset:3px}h1{font-size:clamp(21px,2vw,30px);margin:0 0 5px}h2{font-size:18px;margin:6px 0}.muted,small{color:#aab7c7}header,nav,.h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}header{margin-bottom:14px}nav{position:sticky;top:0;z-index:2;padding:10px 0;background:#101318;border-bottom:1px solid #35414e;gap:6px}button,select{font:inherit;background:#1c252f;border:1px solid #374455;color:#dbe6f3;border-radius:8px;padding:7px 12px;cursor:pointer}button.active{color:#0b2c29;background:#8ae1d3;border-color:transparent}button:hover,select:hover{border-color:#8ae1d3}section,details{border:1px solid #333d48;border-radius:10px;background:#171d24;padding:14px;margin:12px 0}summary{cursor:pointer;font-weight:600}table{font-size:15px;white-space:nowrap;min-width:100%;border-collapse:collapse;text-align:right;font-variant-numeric:tabular-nums}th,td{padding:6px 10px;border-bottom:1px solid #313941}th:first-child,td:first-child{text-align:left}th{font-weight:500;color:#aebccd}tbody tr:last-child{color:#8fe8d9;background:#172e32}#cards,.examples{display:grid;gap:10px;grid-template-columns:repeat(4,minmax(0,1fr))}.examples{grid-template-columns:repeat(3,minmax(0,1fr));max-width:760px;margin:auto}figure{background:#1a2028;margin:0;border-radius:9px;border:1px solid #333c46;overflow:hidden}figure:last-of-type{border-color:#5cc7b7}figure b,figcaption{font-size:14px;display:block;padding:7px 9px}.photo{position:relative;overflow:hidden;display:block;background:#090c10;aspect-ratio:4/5}.photo img{position:absolute;display:block;object-fit:contain;width:100%;height:100%}.crop{aspect-ratio:1}.crop img{height:auto;max-width:none}p{margin:6px 0}pre{font:14px/1.6 monospace;white-space:pre-wrap;overflow-wrap:anywhere}.examples .photo{max-height:300px;width:100%}#jump{display:flex;gap:4px;flex-wrap:wrap}#jump button{padding:6px 10px;font-size:14px}.actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.pos{color:#86e6d7}.neg{color:#ffb9a4}#cards figcaption{font-variant-numeric:tabular-nums;color:#c7d2df}.scroll{overflow:auto}#delta{font-variant-numeric:tabular-nums}.h{margin:16px 0 10px}
+@media(max-width:920px){body{padding:10px}#cards{grid-template-columns:repeat(2,minmax(0,1fr))}button,select{padding:6px;font-size:14px}#jump button{font-size:13px}#jump{overflow-x:auto;flex-wrap:nowrap;white-space:nowrap;max-width:100%}figure b,figcaption{padding:5px;font-size:13px}.examples b{font-size:12px}section,details{padding:10px}nav{gap:7px}}
+</style>
+<header><div><h1>72 vs 432 training pairs</h1><div class="muted">Ideogram 4.6 Heretic NF4 · Char 1 and Char 5 · 3 scenes × 3 seeds</div></div><div class="actions"><a href="dataset.html">View training pairs</a> · <a href="faces.jpg">All faces</a> · <a href="results.json">Scores</a> · <a href="http://localhost:8675/jobs/fusion?run=muse432">Ostris</a></div></header>
+<section><div class="h" style="margin:0 0 5px"><b>Average results</b><select id="scope" aria-label="Results filter"><option value="all">All nine cases</option><option value="balcony">Balcony</option><option value="fire">Fire</option><option value="tree">Tree</option></select></div>
+<div class="scroll"><table><thead><tr><th>Training</th><th>Faces</th><th>Gallery ↑</th><th>Target face ↑</th><th>Reference ↑</th><th>AdaFace ↑</th><th>Pose error ↓</th><th>Silhouette ↑</th></tr></thead><tbody id="summary"></tbody></table></div>
+<p id="summaryText"></p>
+<small>Gallery, target and reference scores use SFace cosine similarity. Gallery photos were withheld. AdaFace also guides generation. Pose error measures Sapiens2 landmark distance as a fraction of frame size. Silhouette measures mask overlap. Face means omit missed detections. The training runs vary slightly even on identical steps.</small>
+</section>
+<nav><div id="jump"></div><div class="actions"><button id="full">Full</button><button id="face">Faces</button><button id="narrow">Side by side</button></div></nav>
+<div class="h"><h2 id="which"></h2><div id="delta"></div></div>
+<p id="notes"></p><div id="cards"></div>
+<details open><summary>Reference, portrait source and desired result</summary><p class="muted">Only the face crop of the second source was passed in. The target was reserved for evaluation.</p><div class="examples" id="sources"></div></details>
+<details><summary>Prompt and sampling</summary><p>All four renders use the same reference views, 12 steps, 0.12 identity guidance, seed, dimensions and JSON. No second-pass face refinement.</p><pre id="prompt"></pre></details>
+<small>Use ← and → to change seed. Open any image for the full resolution. Scores measure similarity, not visual quality or identity.</small>
+<script>
+const d=/*DATA*/,el=k=>document.getElementById(k),fmt=v=>v==null?'—':v.toFixed(3),labels=Object.keys(d.labels),title=k=>k[0].toUpperCase()+k.slice(1),old='repeat72_432',fresh='muse432_432'
+function summary(){const k=el('scope').value,s=k==='all'?d.summary:d.by_case[k],total=k==='all'?9:3
+el('summary').replaceChildren(...labels.map(label=>{let r=s[label],tr=document.createElement('tr');[d.labels[label],r.detected+'/'+total,...['gallery','target','reference','ada','pose','silhouette'].map(m=>fmt(r[m]))].forEach(v=>tr.insertCell().textContent=v);return tr}))
+const a=s[old].gallery_delta,b=s[old].pose_delta
+el('summaryText').textContent=(k==='all'?'No consistent gain from expanding the same 36 targets. ':'')+'At 432 steps, the larger set scored higher on gallery similarity in '+a.wins+' of '+a.total+' comparisons and closer on pose in '+b.wins+' of '+b.total+'.'}
+el('scope').onchange=summary;summary()
+let idx=0,face=true,narrow=false
+function route(){location.hash=(idx+1)+'-'+(face?'face':'full')+(narrow?'-pair':'')}
+function draw(caption,q,isResult=false){
+const fig=document.createElement('figure'),name=document.createElement('b'),item=document.createElement('a'),img=new Image()
+name.textContent=caption;item.className='photo';img.alt=caption;item.href=img.src='../'+q.file;item.target='_blank';item.rel='noopener'
+if(face&&q.box){let [x,y,w,h]=q.box,s=Math.max(w,h)*1.68;item.classList.add('crop');Object.assign(img.style,{width:100*q.width/s+'%',left:50-(x+w/2)*100/s+'%',top:50-(y+h/2)*100/s+'%'})}
+item.append(img);fig.append(name,item)
+if(isResult){const foot=document.createElement('figcaption');foot.textContent=(q.box?'Gallery '+fmt(q.gallery)+' · Target '+fmt(q.target):'Face not detected')+' · Pose error '+fmt(q.pose);fig.append(foot)}
+return fig}
+const observations=[
+'Both longer runs keep the railing and sunset. The mouth remains open and the lifted hand sits higher than in the target.',
+'The four compositions are similar. Both 432-step versions darken the eye area and lose definition around the eyes.',
+'The eye direction remains uneven. At 432 steps, target-face similarity falls from 0.590 to 0.484 with the larger set.',
+'The larger set gives a sharp portrait, but both long runs crop the boots and bring the camera much closer than the target.',
+'Both long runs move the raised hand toward the cheek. The fire recedes and the legs extend off the right edge.',
+'The two long runs shift the legs to the side and smooth the face. Neither reproduces the target’s crossed-leg pose.',
+'The larger set improves gallery similarity slightly. Both longer runs lighten the hair and skin relative to the target.',
+'The clearest face score gain. Gallery similarity rises from 0.485 to 0.528, while the cup sits lower and pose error increases.',
+'All four portraits are tightly cropped. The larger set scores lower on both face comparisons, and the cup is still near the bottom.'
+]
+function show(){
+const [n,z,p]=location.hash.slice(1).split('-');idx=Math.max(0,Math.min(8,(+n||1)-1));face=z!=='full';narrow=p==='pair'
+const row=d.rows[idx],names=narrow?[old,fresh]:labels
+el('jump').replaceChildren(...d.rows.map((q,i)=>{let b=document.createElement('button');b.textContent=(i%3===0?title(q.case)+' ':'')+q.seed;b.onclick=()=>{idx=i;route()};b.classList.toggle('active',i===idx);return b}))
+el('face').classList.toggle('active',face);el('full').classList.toggle('active',!face);el('narrow').classList.toggle('active',narrow)
+el('notes').textContent=observations[idx];el('which').textContent=title(row.case)+' · Seed '+row.seed+' · '+row.width+' × '+row.height
+let a=row.models[fresh].gallery,b=row.models[old].gallery
+el('delta').textContent=a==null||b==null?'Unscored face':'Gallery change at 432 steps  '+(a>b?'+':'')+fmt(a-b)
+el('delta').className=a==null||b==null?'':a>b?'pos':'neg'
+el('cards').style.gridTemplateColumns=narrow?'repeat(2,minmax(0,1fr))':''
+el('cards').style.maxWidth=narrow?'1040px':'';el('cards').style.margin='auto'
+el('cards').replaceChildren(...names.map(l=>draw(d.labels[l],row.models[l],true)))
+el('sources').replaceChildren(draw('Reference',row.ref),draw('Portrait source',row.anchor),draw('Desired result',row.target))
+el('prompt').textContent=JSON.stringify(row.prompt,null,2)
+}
+el('face').onclick=()=>{face=true;route()};el('full').onclick=()=>{face=false;route()};el('narrow').onclick=()=>{narrow=!narrow;route()}
+onkeydown=e=>{if(e.target.tagName==='SELECT')return;if(['ArrowLeft','ArrowRight'].includes(e.key)){idx=(idx+(e.key==='ArrowRight'?1:8))%9;route()}}
+onhashchange=show;show()
+</script>

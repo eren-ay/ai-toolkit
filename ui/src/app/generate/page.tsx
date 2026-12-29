@@ -64,6 +64,33 @@ interface ResultItem {
   arch: string;
 }
 
+const studioArch = 'ideogram4.6:nf4';
+
+function StudioModel() {
+  return (
+    <div className="mt-2 space-y-2">
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="text-gray-400">Shared model</span>
+        <a className="text-blue-400 hover:underline" href="http://127.0.0.1:7860" target="_blank" rel="noreferrer">
+          Image Studio · 7860
+        </a>
+      </div>
+      {['Quantize Transformer', 'Quantize Text Encoder'].map(label => (
+        <label key={label} className="block text-xs text-gray-300">
+          {label}
+          <select
+            disabled
+            className="block mt-1 px-2 py-1 w-full bg-gray-950 border border-gray-700 rounded text-gray-300 cursor-not-allowed"
+          >
+            <option>NF4 (Pre-quantized)</option>
+          </select>
+        </label>
+      ))}
+      <p className="text-[11px] text-gray-400">12 steps · Guidance 1</p>
+    </div>
+  );
+}
+
 const qtypeOptions = [
   { value: 'convrot8', label: 'ConvRot 8-bit' },
   { value: 'float8', label: 'Float8' },
@@ -305,9 +332,24 @@ function GeneratePageInner() {
     () => modelArchs.filter(a => a.group !== 'llm').map(getGenerateDefaults),
     [modelArchs],
   );
-  const ready = !!engineStatus?.running;
 
-  const [arch, setArch] = useState<string>(persisted.arch || 'zimage');
+  const [arch, setArch] = useState<string>(persisted.arch || (preferredJob ? 'zimage' : studioArch));
+  const shared = arch === studioArch;
+  const [studioOnline, setStudioOnline] = useState<boolean | null>(null);
+  usePollLoop(
+    async () => {
+      if (!shared) return;
+      try {
+        const res = await apiClient.get('/api/inference/studio');
+        setStudioOnline(!!res.data.available);
+      } catch {
+        setStudioOnline(false);
+      }
+    },
+    shared ? 10000 : null,
+    [shared],
+  );
+  const ready = shared || !!engineStatus?.running;
   const [model, setModel] = useState<{ [key: string]: any }>(persisted.model || {});
   const [sample, setSample] = useState<{ [key: string]: any }>(
     persisted.sample || { prompt: '', negative_prompt: '', seed: -1 },
@@ -580,12 +622,27 @@ function GeneratePageInner() {
 
   const generate = async () => {
     if (!ready || running) return;
+    if (shared && !sample.prompt?.trim()) {
+      setError('Enter a prompt first.');
+      return;
+    }
     const abort = beginRun();
-    setStatusLine('Submitting');
+    setStatusLine(shared ? 'Submitting to Image Studio…' : 'Submitting');
     previewSizeRef.current = sample.width && sample.height ? { width: sample.width, height: sample.height } : null;
     const body: { model: any; sample: any; stream: any } = {
-      model: { ...model, arch, loras: activeLoras },
-      sample: { ...sample, seed: sample.seed === '' ? -1 : sample.seed },
+      model: shared
+        ? { arch, loras: activeLoras.filter(l => l.strength !== 0) }
+        : { ...model, arch, loras: activeLoras },
+      sample: shared
+        ? {
+            prompt: sample.prompt,
+            width: sample.width ?? 1024,
+            height: sample.height ?? 1024,
+            seed: sample.seed === '' ? -1 : (sample.seed ?? -1),
+            magic_prompt: model.magic_prompt ?? true,
+            transparent: model.transparent ?? false,
+          }
+        : { ...sample, seed: sample.seed === '' ? -1 : sample.seed },
       stream: { latents: 'raw', every_n_steps: 1, max_frames: 0 },
     };
     try {
@@ -644,12 +701,12 @@ function GeneratePageInner() {
     } catch {
       id = null;
     }
-    if (id) attachRef.current(id);
+    if (id && id.startsWith('studio-') === shared) attachRef.current(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ready]);
+  }, [ready, shared]);
 
   // 2) whatever the engine says it is generating right now
-  const busyRequestId: string | null = health?.current?.request_id || null;
+  const busyRequestId: string | null = shared ? null : health?.current?.request_id || null;
   useEffect(() => {
     if (ready && !running && busyRequestId) attachRef.current(busyRequestId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -682,7 +739,7 @@ function GeneratePageInner() {
 
   const cancel = async () => {
     const id = requestIdRef.current;
-    if (id) {
+    if (id && !id.startsWith('studio-')) {
       try {
         await apiClient.post(proxy(`cancel/${id}`));
       } catch {
@@ -697,15 +754,19 @@ function GeneratePageInner() {
     ? statusLine || 'Generating'
     : error
       ? error
-      : ready
-        ? health?.current
-          ? `Generating ${health.current.arch}`
-          : health?.active?.arch
-            ? `Idle - ${health.active.arch} (${health.active.model?.name_or_path || ''})`
-            : 'Idle - no model loaded'
-        : engineStatus?.engine
-          ? `Engine ${engineStatus.engine.status}`
-          : 'Engine off';
+      : shared
+        ? studioOnline === false
+          ? 'Image Studio unavailable on port 7860'
+          : 'Heretic NF4 · Shared with Image Studio'
+        : ready
+          ? health?.current
+            ? `Generating ${health.current.arch}`
+            : health?.active?.arch
+              ? `Idle - ${health.active.arch} (${health.active.model?.name_or_path || ''})`
+              : 'Idle - no model loaded'
+          : engineStatus?.engine
+            ? `Engine ${engineStatus.engine.status}`
+            : 'Engine off';
   const vram = health?.vram
     ? `${(health.vram.used / 1e9).toFixed(1)} / ${(health.vram.total / 1e9).toFixed(0)} GB`
     : null;
@@ -720,7 +781,15 @@ function GeneratePageInner() {
         </div>
         <div className="flex-1" />
         <div className="flex items-center gap-2 text-xs sm:text-sm">
-          {isStopping ? (
+          {shared ? (
+            <span className={studioOnline === false ? 'text-amber-400' : 'text-green-400'}>
+              {studioOnline === null
+                ? 'Connecting to Image Studio…'
+                : studioOnline
+                  ? 'Image Studio · 7860'
+                  : 'Image Studio offline'}
+            </span>
+          ) : isStopping ? (
             <>
               <Button
                 disabled
@@ -816,6 +885,14 @@ function GeneratePageInner() {
                   >
                     <Play className="w-4 h-4" /> Start engine
                   </Button>
+                  {archs.some(a => a.arch === studioArch) && (
+                    <Button
+                      onClick={() => applyArch(studioArch)}
+                      className="w-full px-3 py-2 rounded-md bg-gray-800 hover:bg-gray-700 text-gray-100"
+                    >
+                      Use Heretic NF4 via Image Studio · 7860
+                    </Button>
+                  )}
                 </div>
               )}
             </div>
@@ -847,7 +924,7 @@ function GeneratePageInner() {
                     onClick={cancel}
                     className="px-2 py-0.5 rounded bg-gray-800/80 hover:bg-gray-700 text-gray-200 text-xs"
                   >
-                    Cancel
+                    {shared ? 'Stop waiting' : 'Cancel'}
                   </Button>
                 )}
                 {!running && busyRequestId && (
@@ -1033,71 +1110,77 @@ function GeneratePageInner() {
                     value={arch}
                     onChange={v => applyArch(v as string)}
                     options={archOptions}
-                    disabled={!ready}
+                    disabled={!ready || running}
                   />
-                  <CreatableSelectInput
-                    label="Name or Path"
-                    value={model.name_or_path || ''}
-                    onChange={(v: string | null) => setModel(m => ({ ...m, name_or_path: v || '' }))}
-                    options={
-                      entry?.model?.name_or_path
-                        ? [{ value: entry.model.name_or_path, label: entry.model.name_or_path }]
-                        : []
-                    }
-                    placeholder="hub repo, local folder, or .safetensors"
-                  />
-                  {'extras_name_or_path' in (entry?.model || {}) && (
-                    <TextInput
-                      label="Extras Name or Path"
-                      value={model.extras_name_or_path || ''}
-                      onChange={v => setModel(m => ({ ...m, extras_name_or_path: v }))}
-                    />
-                  )}
-                  <div className="grid grid-cols-2 gap-2">
-                    <SelectInput
-                      label="Quantize Transformer"
-                      value={model.quantize ? model.qtype || 'convrot8' : ''}
-                      onChange={v => setModel(m => ({ ...m, quantize: !!v, qtype: v || undefined }))}
-                      options={[{ value: '', label: 'None (bf16)' }, ...qtypeOptions]}
-                    />
-                    <SelectInput
-                      label="Quantize Text Encoder"
-                      value={model.quantize_te ? model.qtype_te || 'convrot8' : ''}
-                      onChange={v => setModel(m => ({ ...m, quantize_te: !!v, qtype_te: v || undefined }))}
-                      options={[{ value: '', label: 'None (bf16)' }, ...qtypeOptions]}
-                    />
-                  </div>
-                  <div className="grid grid-cols-2 gap-2 mt-2">
-                    <Checkbox
-                      label="Low VRAM"
-                      checked={!!model.low_vram}
-                      onChange={v => setModel(m => ({ ...m, low_vram: v }))}
-                    />
-                    <Checkbox
-                      label="Layer offloading"
-                      checked={!!model.layer_offloading}
-                      onChange={v => setModel(m => ({ ...m, layer_offloading: v }))}
-                    />
-                  </div>
-                  {model.layer_offloading && (
-                    <div className="mt-2 space-y-1">
-                      <SliderInput
-                        label="Transformer Offload %"
-                        value={Math.round((model.layer_offloading_transformer_percent ?? 1) * 100)}
-                        onChange={v => setModel(m => ({ ...m, layer_offloading_transformer_percent: v * 0.01 }))}
-                        min={0}
-                        max={100}
-                        step={1}
+                  {shared ? (
+                    <StudioModel />
+                  ) : (
+                    <>
+                      <CreatableSelectInput
+                        label="Name or Path"
+                        value={model.name_or_path || ''}
+                        onChange={(v: string | null) => setModel(m => ({ ...m, name_or_path: v || '' }))}
+                        options={
+                          entry?.model?.name_or_path
+                            ? [{ value: entry.model.name_or_path, label: entry.model.name_or_path }]
+                            : []
+                        }
+                        placeholder="hub repo, local folder, or .safetensors"
                       />
-                      <SliderInput
-                        label="Text Encoder Offload %"
-                        value={Math.round((model.layer_offloading_text_encoder_percent ?? 1) * 100)}
-                        onChange={v => setModel(m => ({ ...m, layer_offloading_text_encoder_percent: v * 0.01 }))}
-                        min={0}
-                        max={100}
-                        step={1}
-                      />
-                    </div>
+                      {'extras_name_or_path' in (entry?.model || {}) && (
+                        <TextInput
+                          label="Extras Name or Path"
+                          value={model.extras_name_or_path || ''}
+                          onChange={v => setModel(m => ({ ...m, extras_name_or_path: v }))}
+                        />
+                      )}
+                      <div className="grid grid-cols-2 gap-2">
+                        <SelectInput
+                          label="Quantize Transformer"
+                          value={model.quantize ? model.qtype || 'convrot8' : ''}
+                          onChange={v => setModel(m => ({ ...m, quantize: !!v, qtype: v || undefined }))}
+                          options={[{ value: '', label: 'None (bf16)' }, ...qtypeOptions]}
+                        />
+                        <SelectInput
+                          label="Quantize Text Encoder"
+                          value={model.quantize_te ? model.qtype_te || 'convrot8' : ''}
+                          onChange={v => setModel(m => ({ ...m, quantize_te: !!v, qtype_te: v || undefined }))}
+                          options={[{ value: '', label: 'None (bf16)' }, ...qtypeOptions]}
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 mt-2">
+                        <Checkbox
+                          label="Low VRAM"
+                          checked={!!model.low_vram}
+                          onChange={v => setModel(m => ({ ...m, low_vram: v }))}
+                        />
+                        <Checkbox
+                          label="Layer offloading"
+                          checked={!!model.layer_offloading}
+                          onChange={v => setModel(m => ({ ...m, layer_offloading: v }))}
+                        />
+                      </div>
+                      {model.layer_offloading && (
+                        <div className="mt-2 space-y-1">
+                          <SliderInput
+                            label="Transformer Offload %"
+                            value={Math.round((model.layer_offloading_transformer_percent ?? 1) * 100)}
+                            onChange={v => setModel(m => ({ ...m, layer_offloading_transformer_percent: v * 0.01 }))}
+                            min={0}
+                            max={100}
+                            step={1}
+                          />
+                          <SliderInput
+                            label="Text Encoder Offload %"
+                            value={Math.round((model.layer_offloading_text_encoder_percent ?? 1) * 100)}
+                            onChange={v => setModel(m => ({ ...m, layer_offloading_text_encoder_percent: v * 0.01 }))}
+                            min={0}
+                            max={100}
+                            step={1}
+                          />
+                        </div>
+                      )}
+                    </>
                   )}
                 </Card>
 
@@ -1163,35 +1246,43 @@ function GeneratePageInner() {
                     ))}
                     <div className="flex items-center gap-2">
                       <Button
+                        disabled={shared && loras.length >= 3}
                         onClick={() => setLoraModalOpen(true)}
                         className="flex-1 px-2 py-1 rounded-md bg-gray-800 hover:bg-gray-700 text-gray-200 text-xs flex items-center justify-center gap-1"
                       >
                         <Plus className="w-3.5 h-3.5" /> Add LoRA
                       </Button>
                     </div>
-                    <Checkbox
-                      label="Merge into weights"
-                      checked={model.lora_mode === 'merge'}
-                      onChange={v => setModel(m => ({ ...m, lora_mode: v ? 'merge' : 'hook' }))}
-                      doc={{
-                        title: 'Merge LoRAs into weights',
-                        description: (
-                          <>
-                            <p>
-                              <strong>Off</strong> (default): each LoRA is applied dynamically as an extra term on the
-                              layers it targets. Strength changes take effect on the next generation and adding or
-                              removing a LoRA never reloads the model.
-                            </p>
-                            <p className="mt-2">
-                              <strong>On</strong>: the LoRA deltas are added into the model weights. Quantized weights
-                              are dequantized, merged, and re-quantized with stochastic rounding so small deltas are not
-                              rounded away. Merged weights cannot be un-merged, so changing the LoRA set or strengths
-                              reloads the affected components. Slightly faster per step than the dynamic path.
-                            </p>
-                          </>
-                        ),
-                      }}
-                    />
+                    {shared ? (
+                      <p className="text-[11px] text-gray-400">
+                        Up to 3 Ideogram 4.6 LoRAs · Strength −2 to 3 · 0 bypasses
+                      </p>
+                    ) : (
+                      <Checkbox
+                        label="Merge into weights"
+                        checked={model.lora_mode === 'merge'}
+                        onChange={v => setModel(m => ({ ...m, lora_mode: v ? 'merge' : 'hook' }))}
+                        doc={{
+                          title: 'Merge LoRAs into weights',
+                          description: (
+                            <>
+                              <p>
+                                <strong>Off</strong> (default): each LoRA is applied dynamically as an extra term on the
+                                layers it targets. Strength changes take effect on the next generation and adding or
+                                removing a LoRA never reloads the model.
+                              </p>
+                              <p className="mt-2">
+                                <strong>On</strong>: the LoRA deltas are added into the model weights. Quantized weights
+                                are dequantized, merged, and re-quantized with stochastic rounding so small deltas are
+                                not rounded away. Merged weights cannot be un-merged, so changing the LoRA set or
+                                strengths reloads the affected components. Slightly faster per step than the dynamic
+                                path.
+                              </p>
+                            </>
+                          ),
+                        }}
+                      />
+                    )}
                   </div>
                 </Card>
                 <Card title="Prompt" open={cardOpen('prompt')} onToggle={() => toggleCard('prompt')}>
@@ -1260,7 +1351,21 @@ function GeneratePageInner() {
                       Edit caption &amp; boxes
                     </button>
                   )}
-                  {(sample.guidance_scale ?? 4) > 1 && modality !== 'audio' && (
+                  {shared && (
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 py-1">
+                      <Checkbox
+                        label="Magic Prompt"
+                        checked={model.magic_prompt ?? true}
+                        onChange={v => setModel(m => ({ ...m, magic_prompt: v }))}
+                      />
+                      <Checkbox
+                        label="Transparent PNG"
+                        checked={!!model.transparent}
+                        onChange={v => setModel(m => ({ ...m, transparent: v }))}
+                      />
+                    </div>
+                  )}
+                  {!shared && (sample.guidance_scale ?? 4) > 1 && modality !== 'audio' && (
                     <TextAreaInput
                       label="Negative prompt"
                       value={sample.negative_prompt || ''}
@@ -1274,32 +1379,36 @@ function GeneratePageInner() {
                           label="Width"
                           value={sample.width ?? 1024}
                           onChange={v => setSample(s => ({ ...s, width: v }))}
-                          min={64}
+                          min={shared ? 256 : 64}
                           max={4096}
                         />
                         <NumberInput
                           label="Height"
                           value={sample.height ?? 1024}
                           onChange={v => setSample(s => ({ ...s, height: v }))}
-                          min={64}
+                          min={shared ? 256 : 64}
                           max={4096}
                         />
                       </>
                     )}
-                    <NumberInput
-                      label="Steps"
-                      value={sample.num_inference_steps ?? 25}
-                      onChange={v => setSample(s => ({ ...s, num_inference_steps: v }))}
-                      min={1}
-                      max={200}
-                    />
-                    <NumberInput
-                      label="Guidance"
-                      value={sample.guidance_scale ?? 4}
-                      onChange={v => setSample(s => ({ ...s, guidance_scale: v }))}
-                      min={1}
-                      max={30}
-                    />
+                    {!shared && (
+                      <>
+                        <NumberInput
+                          label="Steps"
+                          value={sample.num_inference_steps ?? 25}
+                          onChange={v => setSample(s => ({ ...s, num_inference_steps: v }))}
+                          min={1}
+                          max={200}
+                        />
+                        <NumberInput
+                          label="Guidance"
+                          value={sample.guidance_scale ?? 4}
+                          onChange={v => setSample(s => ({ ...s, guidance_scale: v }))}
+                          min={1}
+                          max={30}
+                        />
+                      </>
+                    )}
                     <NumberInput
                       label="Seed (-1 random)"
                       value={sample.seed ?? -1}
@@ -1341,7 +1450,7 @@ function GeneratePageInner() {
               <div className="shrink-0 p-2 border-t border-gray-800 bg-gray-900 flex gap-2">
                 <Button
                   onClick={generate}
-                  disabled={!ready || running || !model.name_or_path}
+                  disabled={!ready || running || (!shared && !model.name_or_path)}
                   className="flex-1 px-3 py-1.5 rounded-md bg-blue-700 hover:bg-blue-600 disabled:opacity-40 text-white text-sm flex items-center justify-center gap-2"
                   title="Ctrl/Cmd + Enter"
                 >
@@ -1349,7 +1458,7 @@ function GeneratePageInner() {
                 </Button>
                 {running && (
                   <Button onClick={cancel} className="px-3 py-2 rounded-md bg-gray-700 hover:bg-gray-600 text-white">
-                    Cancel
+                    {shared ? 'Stop waiting' : 'Cancel'}
                   </Button>
                 )}
               </div>
@@ -1358,7 +1467,7 @@ function GeneratePageInner() {
         </div>
       </MainContent>
       <GenerateFooter
-        jobId={engineJobId}
+        jobId={shared ? null : engineJobId}
         status={footerStatus}
         busy={running || isStarting}
         progress={running ? progress : null}

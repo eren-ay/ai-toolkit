@@ -582,7 +582,7 @@ function startServer(publicPort: number, upstreamPort: number): void {
   // request timeout would kill them mid-transfer.
   server.requestTimeout = 0;
 
-  server.listen(publicPort);
+  server.listen(publicPort, process.env.AI_TOOLKIT_HOST);
 }
 
 // ---------------------------------------------------------------------------

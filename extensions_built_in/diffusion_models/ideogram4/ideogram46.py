@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 from typing import TYPE_CHECKING, List, Optional
 
 import huggingface_hub
@@ -11,10 +12,12 @@ from toolkit.advanced_prompt_embeds import AdvancedPromptEmbeds
 from toolkit.config_modules import GenerateImageConfig, ModelConfig, NetworkConfig
 from toolkit.lora_special import LoRASpecialNetwork
 
+from toolkit.models.v2.text_encoders.qwen3_vl import Qwen3VLModelEncoder
 from toolkit.models.v2.vae.flux2_kl import AutoEncoder, convert_diffusers_state_dict
 from transformers import AutoTokenizer
 
-from .ideogram4 import HF_TOKEN, Ideogram4Model
+from .ideogram4 import HF_TOKEN, Ideogram4Model, _load_component_state_dict
+from .src.nf4 import NF4_SUFFIX, load_nf4_transformer
 from .src.checkpoints46 import (
     CONVROT_QTYPE,
     QWEN3_VL_8B_REPO,
@@ -68,14 +71,46 @@ class Ideogram46Model(Ideogram4Model):
         self.has_multiple_control_images = True
         self.use_raw_control_images = True
         self.generation_prompt_length = 3
+        self.local_nf4 = bool(self.model_config.model_kwargs.get("local_nf4"))
+
+    @property
+    def text_embedding_space_version(self):
+        version = super().text_embedding_space_version
+        if self.local_nf4:
+            # Never reuse stock Qwen embeddings with a custom encoder.
+            return f"{version}_nf4_{Path(self.model_config.name_or_path).resolve().name}"
+        return version
 
     # ------------------------------------------------------------------
     # Loading
     # ------------------------------------------------------------------
     def _transformer_config(self, state_dict: dict) -> Ideogram4Config:
+        if any(k.endswith(NF4_SUFFIX) for k in state_dict):
+            raise ValueError("Use the Ideogram 4.6 NF4 preset with a local checkpoint directory.")
         return Ideogram4Transformer2DModel.aitk_config_from_state_dict(state_dict)
 
     def _load_transformer(self, base: str):
+        if self.local_nf4 or (Path(base) / "transformer" / "nf4_keep_bf16.json").is_file():
+            self.local_nf4 = True
+            if self.device_torch.type != "cuda":
+                raise ValueError("Ideogram 4.6 NF4 requires CUDA.")
+            if (
+                self.model_config.quantize
+                or self.model_config.quantize_te
+                or self.model_config.layer_offloading
+            ):
+                raise ValueError(
+                    "Disable extra quantization and layer offloading for prepacked NF4 weights."
+                )
+            for folder in ("transformer", "text_encoder", "tokenizer", "vae"):
+                if not (Path(base) / folder).is_dir():
+                    raise FileNotFoundError(f"Missing local Ideogram NF4 component: {Path(base) / folder}")
+            self.print_and_status_update(f"Loading local Ideogram 4.6 NF4 transformer from {base}")
+            weights = _load_component_state_dict(base, "transformer", "diffusion_pytorch_model")
+            transformer = load_nf4_transformer(weights, self.torch_dtype)
+            self._rebuild_rope(transformer)
+            return transformer
+
         qtype = self.model_config.qtype if self.model_config.quantize else None
         # the int8 file is kept only as it is: an accuracy recovery adapter
         # quantizes from full weights
@@ -99,6 +134,17 @@ class Ideogram46Model(Ideogram4Model):
         return transformer
 
     def _load_text_encoder(self, base: str):
+        if self.local_nf4:
+            self.print_and_status_update(f"Loading local NF4 text encoder from {base}")
+            tokenizer = AutoTokenizer.from_pretrained(
+                os.path.join(base, "tokenizer"), local_files_only=True
+            )
+            encoder = Qwen3VLModelEncoder.load_model(
+                os.path.join(base, "text_encoder"), dtype=self.torch_dtype,
+                subfolder="", local_files_only=True,
+            )
+            return tokenizer, encoder.eval().requires_grad_(False)
+
         te_kwargs = self.component_load_kwargs("te")
         te_path = self.model_config.model_kwargs.get("text_encoder_path")
         if te_path is None:

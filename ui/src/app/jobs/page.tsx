@@ -1,4 +1,5 @@
 'use client';
+import FusionJobs from '@/components/FusionJobs';
 
 import JobsTable from '@/components/JobsTable';
 import { TopBar, MainContent } from '@/components/layout';
@@ -23,6 +24,7 @@ export default function Dashboard() {
         </div>
       </TopBar>
       <MainContent>
+        <FusionJobs />
         <JobsTable />
       </MainContent>
     </>

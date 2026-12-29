@@ -1,4 +1,5 @@
 'use client';
+import FusionJobs from '@/components/FusionJobs';
 
 import GpuMonitor from '@/components/GPUMonitor';
 import JobsTable from '@/components/JobsTable';
@@ -23,6 +24,7 @@ export default function Dashboard() {
               <Link href="/jobs">View All</Link>
             </div>
           </div>
+          <FusionJobs onlyActive />
           <JobsTable onlyActive />
         </div>
       </MainContent>

@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Pair Studio · Descriptions</title>
+    <link rel="stylesheet" href="/ui.css" />
+    <link rel="stylesheet" href="/select.css" />
+    <link rel="stylesheet" href="/descriptions.css" />
+    <script src="/descriptions.js" defer></script>
+  </head>
+  <body class="library">
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.3">
+          <rect x="3" y="4" width="21" height="24" rx="5" />
+          <rect x="12" y="9" width="21" height="24" rx="5" />
+          <path d="m12 23 6-6 6 6" /></svg
+        >Pair Studio
+      </div>
+      <div class="steps">
+        <a href="/" id="nav1"><b>1</b>Select images</a><span>›</span
+        ><a href="/descriptions" class="active" aria-current="page"><b>2</b>Descriptions</a><span>›</span
+        ><a href="/#batch" id="nav2"><b>3</b>Generate drafts</a><span>›</span
+        ><a href="/editor"><b>4</b>Review</a>
+      </div>
+      <div id="sync" class="sync">Loading…</div>
+    </header>
+    <div id="library">
+      <div class="toolbar">
+        <select id="folder" aria-label="Character">
+          <option value="">All characters</option>
+        </select>
+        <select id="viewFilter" aria-label="Version filter">
+          <option value="">All versions</option>
+          <option value="original">Originals</option>
+          <option value="scene">Edited scenes</option>
+          <option value="cutout">Cutouts</option>
+          <option value="ref">Reference edits</option>
+          <option value="target">Target edits</option>
+        </select>
+        <select id="filter" aria-label="Review filter">
+          <option value="">All statuses</option>
+          <option value="draft">Needs review</option>
+          <option value="reviewed">Reviewed</option>
+          <option value="check">Check face</option>
+          <option value="waiting">Pending</option>
+          <option value="failed">Failed</option>
+        </select>
+        <div class="grow"></div>
+        <div id="runStatus">
+          <div id="runText"></div>
+          <div class="track"><div id="runBar"></div></div>
+        </div>
+        <button id="processImages" hidden>Generate missing</button>
+        <button id="download" title="Download all original and edited versions as JSON">↓ All JSON</button>
+      </div>
+      <div id="notice" hidden role="alert"></div>
+      <div class="workspace">
+        <div class="photoPane">
+          <div class="paneHead">
+            <button id="prevImage" aria-label="Previous image">‹</button>
+            <span id="position"></span>
+            <button id="nextImage" aria-label="Next image">›</button>
+            <strong id="filename"></strong>
+            <button id="detail" hidden title="Inspect the face found by Sapiens2">Face</button>
+            <button id="zoom" title="Expand this version">⛶</button>
+          </div>
+          <div class="switcher">
+            <label for="viewSelect">Version</label>
+            <select id="viewSelect" aria-label="Image version"></select>
+          </div>
+          <div id="canvas"><img id="original" alt="Selected image version" hidden /></div>
+          <div class="readout"><span id="size"></span><span id="faceSize"></span></div>
+          <div id="thumbs" aria-label="Filtered images"></div>
+        </div>
+        <div class="detailPane">
+          <div class="paneHead">
+            <h1>Description</h1>
+            <span id="badge"></span>
+            <div class="grow"></div>
+            <div class="toggles"><button id="fields">Fields</button><button id="json">JSON</button></div>
+          </div>
+          <div id="sections"></div>
+          <div id="scroll">
+            <div id="empty">Loading versions…</div>
+            <div id="formFields"></div>
+            <textarea id="raw" spellcheck="false" aria-label="Editable description JSON" hidden></textarea>
+          </div>
+          <div class="saveBar">
+            <div id="feedback" role="status">Review each version before using its description in drafts.</div>
+            <div class="actions">
+              <button id="revert">Revert</button>
+              <span class="grow"></span>
+              <button id="save" title="Save as unreviewed (Ctrl or Cmd + S)">Save draft</button>
+              <button
+                id="approve"
+                class="primary"
+                title="Save as reviewed and open the next draft (Ctrl or Cmd + Enter)"
+              >
+                ✓ Review &amp; next
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <dialog id="lightbox">
+      <button id="closeZoom" aria-label="Close zoom">×</button><img id="full" alt="Full image version" />
+    </dialog>
+  </body>
+</html>

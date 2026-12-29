@@ -1802,6 +1802,14 @@ class BaseSDTrainProcess(BaseTrainProcess):
         # run base sd process run
         self.sd.load_model()
         
+        # Packed bitsandbytes weights must stay frozen, including during sampling.
+        is_bnb_nf4 = getattr(self.sd.unet, 'is_bnb_nf4', False)
+        if is_bnb_nf4 and (
+            self.network_config is None or self.network_config.type != 'lora'
+            or self.train_config.train_text_encoder or self.train_config.merge_network_on_save
+        ):
+            raise ValueError("NF4 training requires a separate LoRA and a frozen text encoder.")
+
         self.sd.add_after_sample_image_hook(self.sample_step_hook)
 
         dtype = get_torch_dtype(self.train_config.dtype)
@@ -1997,7 +2005,8 @@ class BaseSDTrainProcess(BaseTrainProcess):
                 # models loaded from pre-quantized checkpoints (e.g. comfy convrot/nvfp4
                 # imports) never set model_config.quantize, so detect their layers too
                 model_is_prequantized = any(
-                    getattr(m, 'is_ostris_quantized', False) for m in unet.modules()
+                    getattr(m, 'is_ostris_quantized', False) or m.__class__.__name__ == 'Linear4bit'
+                    for m in unet.modules()
                 ) if unet is not None else False
                 if self.model_config.quantize or self.model_config.layer_offloading or model_is_prequantized:
                     # todo find a way around this

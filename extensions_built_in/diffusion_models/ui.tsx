@@ -77,6 +77,20 @@ const qwenImage21TransparencyOption: CustomModelOption[] = [
   },
 ];
 
+const ideogram46Defaults = {
+  "config.process[0].train.timestep_type": ["linear", "sigmoid"],
+  "config.process[0].network.conv": [undefined, 16],
+  "config.process[0].network.conv_alpha": [undefined, 16],
+  "config.process[0].model.low_vram": [true, false],
+  "config.process[0].sample": [
+    defaultIdeogramSamplesConfig,
+    defaultSampleConfig,
+  ],
+  // CFG-free 12-step distill
+  "config.process[0].sample.guidance_scale": [1.0, 4.0],
+  "config.process[0].sample.sample_steps": [12, 25],
+};
+
 export const AI_TOOLKIT_UI_MODELS: ModelArch[] = [
   {
     name: "anima",
@@ -2740,17 +2754,7 @@ export const AI_TOOLKIT_UI_MODELS: ModelArch[] = [
         "ostris/ideogram_4_training_adapter/ideogram46_training_adapter_v1.safetensors",
         undefined,
       ],
-      "config.process[0].train.timestep_type": ["linear", "sigmoid"],
-      "config.process[0].network.conv": [undefined, 16],
-      "config.process[0].network.conv_alpha": [undefined, 16],
-      "config.process[0].model.low_vram": [true, false],
-      "config.process[0].sample": [
-        defaultIdeogramSamplesConfig,
-        defaultSampleConfig,
-      ],
-      // CFG-free 12-step distill
-      "config.process[0].sample.guidance_scale": [1.0, 4.0],
-      "config.process[0].sample.sample_steps": [12, 25],
+      ...ideogram46Defaults,
     },
     disableSections: ["network.conv"],
     // one model: it edits when the dataset has control paths, and is plain
@@ -2766,6 +2770,48 @@ export const AI_TOOLKIT_UI_MODELS: ModelArch[] = [
     ],
     hasMultiLinePrompts: true,
     gateUrl: "https://huggingface.co/ideogram-ai/Ideogram-4.6-dev",
+  },
+  {
+    name: "ideogram4.6:nf4",
+    label: "Ideogram 4.6 Heretic (NF4, local)",
+    group: "experimental",
+    defaults: {
+      ...ideogram46Defaults,
+      "config.process[0].model.name_or_path": [
+        "models/Ideogram-4.6-dev-nf4-Heretic",
+        defaultNameOrPath,
+      ],
+      "config.process[0].model.model_kwargs": [{ local_nf4: true }, {}],
+      "config.process[0].model.quantize": [false, true],
+      "config.process[0].model.quantize_te": [false, true],
+      "config.process[0].model.assistant_lora_path": [undefined, undefined],
+      "config.process[0].train.cache_text_embeddings": [true, false],
+      "config.process[0].datasets[x].cache_latents_to_disk": [true, false],
+      "config.process[0].network.type": ["lora", "lora"],
+      "config.process[0].sample": [
+        {
+          ...defaultIdeogramSamplesConfig,
+          samples: [{ prompt: "A red flower on a windowsill, soft morning light." }],
+        },
+        defaultSampleConfig,
+      ],
+    },
+    disableSections: ["network.conv", "model.quantize", "model.quantize_te"],
+    additionalSections: [
+      "datasets.multi_control_paths",
+      "sample.multi_ctrl_imgs",
+      "model.low_vram",
+      "ideogram_4_prompt",
+      "model.assistant_lora_path",
+    ],
+    modelNotes: (
+      <p>
+        Select a local Ideogram 4.6 NF4 folder containing transformer, text_encoder,
+        tokenizer and vae. LoRA training keeps the packed model and its text encoder
+        frozen. Leave Training Adapter Path empty to use only the local base weights.
+      </p>
+    ),
+    hasMultiLinePrompts: true,
   },
   {
     name: "prx_pixel",

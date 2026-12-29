@@ -1,0 +1,12 @@
+{%- for message in messages -%}
+{{- '<|start|>' + message.role + '<|message|>' -}}
+{%- if message.content is string -%}{{- message.content -}}
+{%- else -%}
+{%- for part in message.content -%}
+{%- if part.type == 'image' -%}{{- '<|patch|>' -}}
+{%- elif part.type == 'text' -%}{{- part.text -}}{%- endif -%}
+{%- endfor -%}
+{%- endif -%}
+{{- '<|eot|>' -}}
+{%- endfor -%}
+{{- '<|start|>assistant to=user<|message|>' -}}

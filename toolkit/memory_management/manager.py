@@ -442,6 +442,18 @@ class MemoryManager:
             for key in keys_to_delete:
                 del _DEVICE_STATE[key]
 
+        # Params4bit cannot be re-wrapped as a Parameter on meta. This is
+        # destructive unload, so discard both the packed data and its scales.
+        for child in module.modules():
+            weight = child._parameters.get("weight")
+            if getattr(weight, "bnb_quantized", False):
+                child.weight = torch.nn.Parameter(
+                    torch.empty(weight.shape, dtype=weight.dtype, device="meta"),
+                    requires_grad=False,
+                )
+                child.quant_state = None
+                weight.module = None
+
         # bypass any overridden/nopped-out .to() so the storages are actually freed
         torch.nn.Module.to(module, "meta")
         torch.cuda.empty_cache()

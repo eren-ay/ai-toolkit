@@ -31,6 +31,7 @@ LINEAR_MODULES = [
     'LoRACompatibleLinear',
     'QLinear',
     'OstrisLinear',
+    'Linear4bit',
     # 'GroupNorm',
 ]
 CONV_MODULES = [

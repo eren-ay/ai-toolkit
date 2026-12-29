@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
 import prisma from '@/server/prisma';
+import { startStudioRun, studioStream, studioAvailable, STUDIO_OUTPUTS } from '@/server/imageStudio';
 import { getTrainingFolder } from '@/server/settings';
 import { listEngines, resolveEngine } from '@/server/inferenceEngine';
 
@@ -20,6 +21,25 @@ const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'transfer-encoding', 'ho
 async function proxy(request: NextRequest, segments: string[]) {
   const upstreamPath = segments.join('/');
   const jobId = request.nextUrl.searchParams.get('job');
+
+  // The local Heretic preset must never fall through to a second CUDA loader.
+  if (upstreamPath === 'studio' && request.method === 'GET') {
+    return NextResponse.json({ available: await studioAvailable() });
+  }
+  if (segments[0] === 'stream' && segments[1]?.startsWith('studio-') && request.method === 'GET') {
+    return studioStream(segments[1]);
+  }
+  let generation: Buffer | undefined;
+  if (upstreamPath === 'generate' && request.method === 'POST') {
+    generation = Buffer.from(await request.arrayBuffer());
+    let body;
+    try {
+      body = JSON.parse(generation.toString());
+    } catch {
+      return new Response('Invalid generation request', { status: 400 });
+    }
+    if (body?.model?.arch === 'ideogram4.6:nf4') return startStudioRun(body.model, body.sample);
+  }
 
   if (upstreamPath === 'status') {
     const engines = await listEngines(true);
@@ -42,6 +62,7 @@ async function proxy(request: NextRequest, segments: string[]) {
     const trainingFolder = path.resolve(await getTrainingFolder());
     const jobs = await prisma.job.findMany({ where: { job_type: 'inference' }, select: { name: true } });
     const roots = jobs.map(j => path.join(trainingFolder, j.name, 'outputs'));
+    roots.push(path.join(trainingFolder, STUDIO_OUTPUTS));
     const deleted: string[] = [];
     const refused: string[] = [];
     for (const p of paths) {
@@ -87,7 +108,7 @@ async function proxy(request: NextRequest, segments: string[]) {
   if (method !== 'GET' && method !== 'HEAD') {
     // buffer the request body (JSON or a control-image upload); the response
     // side is what needs to stream
-    init.body = Buffer.from(await request.arrayBuffer());
+    init.body = generation ?? Buffer.from(await request.arrayBuffer());
   }
 
   let upstream: Response;
@@ -107,7 +128,7 @@ async function proxy(request: NextRequest, segments: string[]) {
   return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
 }
 
-type Ctx = { params: Promise<{ path: string[] }> | { path: string[] } };
+type Ctx = { params: Promise<{ path: string[] }> };
 
 export async function GET(request: NextRequest, ctx: Ctx) {
   const { path } = await ctx.params;
