@@ -1,0 +1,32 @@
+# Ideogram edits in Generate
+
+Select **Ideogram 4.6 Heretic (NF4, local)** on the Generate page. Attach up to four PNG, JPEG or WebP files (16 MiB per image). Drag a row or use the arrow buttons to set the order. Click a number to append it to the prompt. For example, try “Keep the composition of @1 and use the colors from @2.”
+
+The numbers refer to the current order. Review them after rearranging or removing references. Reloading clears attachments. An edit already submitted to Image Studio can still finish after a reload. The browser sends files at generation time and Image Studio uses its normal Gradio upload cache.
+
+- **Match @1** uses the first reference's original dimensions, including sizes between grid steps. Turn this off to enter a custom width and height.
+- **Snapback** restores unchanged regions from the first reference. It defaults on for matching RGB edits. Turn it off for full restyles. Different output dimensions or transparent output disable it.
+- Use images with sides of 256–8192 pixels, up to 4096 × 4096 pixels in area, and a maximum 6:1 aspect ratio on the 32-pixel grid. The combined limit is 20,480 reference tokens.
+
+## Image Studio integration
+
+The shared preset uses the local Gradio Image Studio service at `127.0.0.1:7860`. It needs the custom Image Studio checkout with `local_ui.py`, Heretic, the existing `generate_loras` endpoint and a pipeline that accepts `snapback`. The upstream Ideogram library alone does not provide this application.
+
+If `/gradio_api/info` already lists `/generate_edit`, skip the patch. Otherwise, from the root of AI Toolkit with `STUDIO` set to the Image Studio checkout, run the following commands while the queue is idle.
+
+```sh
+patch_file="$PWD/scripts/ideogram_studio/generate-edit.patch"
+git -C "$STUDIO" apply --check "$patch_file"
+git -C "$STUDIO" apply "$patch_file"
+systemctl --user restart image-studio
+```
+
+On hosts without the systemd user service, restart Image Studio with its normal launcher. Install UI dependencies and rebuild the AI Toolkit UI after updating this checkout. The new Gradio endpoint takes the nine `generate_loras` inputs followed by `match_size` and `snapback` booleans. It shares the original queue. Text-only requests keep their existing endpoints.
+
+## Live tests
+
+With both services running locally and the GPU available, run the following from the AI Toolkit root. Tests use synthetic images, run real inference and remove their generated results. Set `AITK_TEST_LORA` to a local Ideogram LoRA path to include the adapter test. Supply `AI_TOOLKIT_AUTH` if the UI requires it.
+
+```sh
+AITK_TEST_STUDIO=1 .venv/bin/python scripts/ideogram_studio/test_generate.py -v
+```

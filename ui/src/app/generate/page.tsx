@@ -40,6 +40,8 @@ import { isMac } from '@/helpers/basic';
 import { getGenerateDefaults, GenerateDefaults } from '@/app/jobs/new/options';
 import { useModelArchs } from '@/extensions/modelArchs';
 import GenerateFooter from '@/components/generate/GenerateFooter';
+import StudioReferences, { Reference } from '@/components/generate/StudioReferences';
+import { canSnapback, MAX_REFERENCES } from '@/studioReferences';
 import LoraBrowserModal, { LoraPick } from '@/components/generate/LoraBrowserModal';
 import { openPromptBoxEditor } from '@/components/PromptBoxEditorModal';
 import { toAspectRatio } from '@/components/UpsamplePromptsModal';
@@ -385,6 +387,14 @@ function GeneratePageInner() {
 
   // ---- generation ----
   const [running, setRunning] = useState(false);
+  // Uploads are local to this tab. Never put image bytes in persisted settings or history.
+  const [references, setReferences] = useState<Reference[]>([]);
+  const [reading, setReading] = useState(false);
+  const match = shared && references.length > 0 && (model.match_size ?? true);
+  const outputSize = match
+    ? { width: references[0].width, height: references[0].height }
+    : { width: sample.width ?? 1024, height: sample.height ?? 1024 };
+  const snapbackEligible = canSnapback(references[0], outputSize, !!model.transparent);
   const [progress, setProgress] = useState<{ step: number; total: number | null; elapsed: number } | null>(null);
   const [statusLine, setStatusLine] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
@@ -621,7 +631,7 @@ function GeneratePageInner() {
   };
 
   const generate = async () => {
-    if (!ready || running) return;
+    if (!ready || running || (shared && reading)) return;
     if (shared && !sample.prompt?.trim()) {
       setError('Enter a prompt first.');
       return;
@@ -636,8 +646,9 @@ function GeneratePageInner() {
       sample: shared
         ? {
             prompt: sample.prompt,
-            width: sample.width ?? 1024,
-            height: sample.height ?? 1024,
+            ...outputSize,
+            match_size: match,
+            snapback: snapbackEligible && (model.snapback ?? true),
             seed: sample.seed === '' ? -1 : (sample.seed ?? -1),
             magic_prompt: model.magic_prompt ?? true,
             transparent: model.transparent ?? false,
@@ -646,10 +657,21 @@ function GeneratePageInner() {
       stream: { latents: 'raw', every_n_steps: 1, max_frames: 0 },
     };
     try {
+      const headers = authHeaders();
+      let payload: BodyInit;
+      if (shared && references.length) {
+        const form = new FormData();
+        form.append('request', JSON.stringify(body));
+        references.forEach(({ file }) => form.append('reference', file));
+        payload = form;
+      } else {
+        headers['Content-Type'] = 'application/json';
+        payload = JSON.stringify(body);
+      }
       const res = await fetch(proxy('generate'), {
         method: 'POST',
-        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        headers,
+        body: payload,
         signal: abort.signal,
       });
       if (!res.ok) throw new Error((await res.text()) || `HTTP ${res.status}`);
@@ -1285,6 +1307,31 @@ function GeneratePageInner() {
                     )}
                   </div>
                 </Card>
+                {shared && (
+                  <Card
+                    title="Reference images"
+                    subtitle={reading ? 'Reading…' : `${references.length} / ${MAX_REFERENCES}`}
+                    open={cardOpen('references')}
+                    onToggle={() => toggleCard('references')}
+                  >
+                    <StudioReferences
+                      items={references}
+                      onChange={setReferences}
+                      onReading={setReading}
+                      disabled={running || reading}
+                      onMention={n => {
+                        setSample(s => ({ ...s, prompt: `${(s.prompt || '').trimEnd()} @${n} `.trimStart() }));
+                        setCards(c => ({ ...c, prompt: true }));
+                      }}
+                      match={match}
+                      onMatch={v => setModel(m => ({ ...m, match_size: v }))}
+                      snapback={model.snapback ?? true}
+                      onSnapback={v => setModel(m => ({ ...m, snapback: v }))}
+                      eligible={snapbackEligible}
+                      transparent={!!model.transparent}
+                    />
+                  </Card>
+                )}
                 <Card title="Prompt" open={cardOpen('prompt')} onToggle={() => toggleCard('prompt')}>
                   {entry?.sampleTags ? (
                     // tagged prompt archs (audio): one field per tag, stored as the tagged prompt string
@@ -1339,7 +1386,7 @@ function GeneratePageInner() {
                       onClick={() =>
                         openPromptBoxEditor({
                           prompt: sample.prompt || '',
-                          aspectRatio: toAspectRatio(sample.width ?? 1024, sample.height ?? 1024),
+                          aspectRatio: toAspectRatio(outputSize.width, outputSize.height),
                           title: 'Prompt',
                           format: entry.promptBoxFormat,
                           onApply: newPrompt => setSample(s => ({ ...s, prompt: newPrompt })),
@@ -1373,7 +1420,7 @@ function GeneratePageInner() {
                     />
                   )}
                   <div className="grid grid-cols-3 gap-2">
-                    {modality !== 'audio' && (
+                    {modality !== 'audio' && !match && (
                       <>
                         <NumberInput
                           label="Width"
@@ -1450,7 +1497,7 @@ function GeneratePageInner() {
               <div className="shrink-0 p-2 border-t border-gray-800 bg-gray-900 flex gap-2">
                 <Button
                   onClick={generate}
-                  disabled={!ready || running || (!shared && !model.name_or_path)}
+                  disabled={!ready || running || (shared && reading) || (!shared && !model.name_or_path)}
                   className="flex-1 px-3 py-1.5 rounded-md bg-blue-700 hover:bg-blue-600 disabled:opacity-40 text-white text-sm flex items-center justify-center gap-2"
                   title="Ctrl/Cmd + Enter"
                 >

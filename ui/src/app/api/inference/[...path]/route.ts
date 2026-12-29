@@ -4,6 +4,8 @@ import path from 'path';
 import prisma from '@/server/prisma';
 import { startStudioRun, studioStream, studioAvailable, STUDIO_OUTPUTS } from '@/server/imageStudio';
 import { getTrainingFolder } from '@/server/settings';
+import { readReferences } from '@/server/studioReferences';
+import { MAX_REFERENCES, MAX_REFERENCE_BYTES } from '@/studioReferences';
 import { listEngines, resolveEngine } from '@/server/inferenceEngine';
 
 // Reverse proxy to the resident inference engine (a python job that binds an
@@ -31,6 +33,26 @@ async function proxy(request: NextRequest, segments: string[]) {
   }
   let generation: Buffer | undefined;
   if (upstreamPath === 'generate' && request.method === 'POST') {
+    if (request.headers.get('content-type')?.startsWith('multipart/form-data')) {
+      const length = Number(request.headers.get('content-length'));
+      if (!Number.isSafeInteger(length) || length <= 0 || length > MAX_REFERENCES * MAX_REFERENCE_BYTES + 1024 * 1024) {
+        return new Response('Invalid or oversized reference upload.', { status: 413 });
+      }
+      let form, body;
+      try {
+        form = await request.formData();
+        body = JSON.parse(String(form.get('request')));
+      } catch {
+        return new Response('Invalid edit request.', { status: 400 });
+      }
+      if (body?.model?.arch !== 'ideogram4.6:nf4') return new Response('Unsupported edit model.', { status: 400 });
+      try {
+        const refs = await readReferences(form.getAll('reference'));
+        return startStudioRun(body.model, body.sample, refs);
+      } catch (error) {
+        return new Response(error instanceof Error ? error.message : 'Invalid references.', { status: 400 });
+      }
+    }
     generation = Buffer.from(await request.arrayBuffer());
     let body;
     try {

@@ -2,6 +2,8 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { getTrainingFolder } from '@/server/settings';
+import { canSnapback } from '@/studioReferences';
+import { StudioReference, uploadReferences } from './studioReferences';
 
 // Use the same Gradio queue as Image Studio's Image, Chat and Refine tabs.
 // Never forward browser credentials or accept a caller-controlled endpoint.
@@ -31,6 +33,8 @@ interface StudioSample {
   seed: number;
   magic_prompt?: boolean;
   transparent?: boolean;
+  match_size?: boolean;
+  snapback?: boolean;
 }
 
 interface StudioLora {
@@ -38,19 +42,23 @@ interface StudioLora {
   strength: number;
 }
 
-async function render(id: string, sample: StudioSample, loras: StudioLora[]) {
+async function render(id: string, sample: StudioSample, loras: StudioLora[], refs: StudioReference[]) {
   const start = Date.now();
   const { prompt, width, height, seed, magic_prompt = true, transparent = false } = sample;
   const options: RequestInit = { signal: AbortSignal.timeout(600_000), cache: 'no-store', redirect: 'error' };
-  const endpoint = CALL + (loras.length ? 'generate_loras' : 'generate_multi');
-  const data = [prompt, [], width, height, seed, magic_prompt, 'Heretic', transparent];
-  if (loras.length) data.push(JSON.stringify(loras.map(({ path, strength }) => ({ path, strength }))));
+  const endpoint = CALL + (refs.length ? 'generate_edit' : loras.length ? 'generate_loras' : 'generate_multi');
+  const gallery = refs.length ? await uploadReferences(API, refs, options) : [];
+  const data = [prompt, gallery, width, height, seed, magic_prompt, 'Heretic', transparent];
+  if (refs.length || loras.length) data.push(JSON.stringify(loras.map(({ path, strength }) => ({ path, strength }))));
+  if (refs.length) data.push(!!sample.match_size, !!sample.snapback);
   const submit = await fetch(endpoint, {
     ...options,
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ data }),
   });
+  if (refs.length && submit.status === 404)
+    throw new Error('Install the Image Studio generate-edit patch and restart Image Studio.');
   const event = submit.ok && (await submit.json()).event_id;
   if (typeof event !== 'string' || !/^[a-f0-9]{32}$/.test(event)) throw new Error('Image Studio rejected the request.');
 
@@ -61,8 +69,8 @@ async function render(id: string, sample: StudioSample, loras: StudioLora[]) {
   if (!terminal) throw new Error('Image Studio ended the request without a result.');
   const result = JSON.parse(terminal[2]);
   if (terminal[1] === 'error') throw new Error(result?.error || 'Image Studio could not generate this image.');
-  if (!result?.[0] && loras.length && typeof result?.[1] === 'string') {
-    throw new Error(JSON.parse(result[1]).error || 'Could not apply image LoRAs.');
+  if (!result?.[0] && typeof result?.[1] === 'string') {
+    throw new Error(JSON.parse(result[1]).error || 'Image Studio could not generate this image.');
   }
   const file = result?.[0]?.path;
   if (typeof file !== 'string' || !/^\/tmp\/gradio\/[a-f0-9]+\/image\.png$/.test(file)) {
@@ -93,7 +101,7 @@ async function render(id: string, sample: StudioSample, loras: StudioLora[]) {
 type StudioRun = { sample: StudioSample; result: Promise<Record<string, unknown>> };
 const runs = new Map<string, StudioRun>();
 
-export function startStudioRun(model: any, input: StudioSample): Response {
+export function startStudioRun(model: any, input: StudioSample, refs: StudioReference[] = []): Response {
   const invalid = (message: string) => new Response(message, { status: 400 });
   if (!input || typeof input.prompt !== 'string' || !input.prompt.trim()) return invalid('Enter a prompt first.');
   const loras: StudioLora[] = model.loras ?? [];
@@ -103,18 +111,29 @@ export function startStudioRun(model: any, input: StudioSample): Response {
   ) {
     return invalid('Choose a local LoRA and a strength between -2 and 3.');
   }
-  const { width, height } = input;
+  const match_size = refs.length > 0 && input.match_size === true;
+  const { width, height } = match_size ? refs[0] : input;
   if (
-    ![width, height].every(n => Number.isInteger(n) && n >= 256 && n <= 4096 && n % 16 === 0) ||
-    Math.max(width, height) > 6 * Math.min(width, height)
+    !match_size &&
+    (![width, height].every(n => Number.isInteger(n) && n >= 256 && n <= 4096 && n % 16 === 0) ||
+      Math.max(width, height) > 6 * Math.min(width, height))
   ) {
     return invalid('Use multiples of 16 from 256 to 4096, with an aspect ratio up to 6:1.');
   }
   const seed = input.seed === -1 ? randomInt(2 ** 32) : input.seed;
   if (!Number.isInteger(seed) || seed < 0 || seed > 4294967295) return invalid('Invalid seed.');
   const id = 'studio-' + randomUUID();
-  const sample = { ...input, seed };
-  const result = render(id, sample, loras)
+  const sample = {
+    prompt: input.prompt,
+    width,
+    height,
+    seed,
+    magic_prompt: input.magic_prompt !== false,
+    transparent: input.transparent === true,
+    match_size,
+    snapback: input.snapback !== false && canSnapback(refs[0], { width, height }, !!input.transparent),
+  };
+  const result = render(id, sample, loras, refs)
     .catch(e => ({ type: 'error', message: e instanceof TypeError ? offline : e.message }))
     .finally(() => setTimeout(() => runs.delete(id), 120_000).unref());
   runs.set(id, { sample, result });

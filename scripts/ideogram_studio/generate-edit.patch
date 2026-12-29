@@ -1,0 +1,45 @@
+--- a/local_ui.py
++++ b/local_ui.py
+@@ -447,4 +447,18 @@
+             return None, json.dumps({"error": str(error)})
+
++    def generate_edit(self, prompt, references, width, height, seed, magic_prompt, encoder,
++                      transparent, adapters, match_size, snapback, progress=gr.Progress()):
++        """Ordered AI Toolkit edits. Keep the legacy generation API unchanged."""
++        try:
++            if not references:
++                raise ValueError("Attach a reference image.")
++            if match_size:
++                width = height = None
++            return self.generate(prompt, references, width, height, seed, magic_prompt, encoder,
++                                 transparent, progress=progress, loras=json.loads(adapters),
++                                 snapback=snapback and not transparent)
++        except (ValueError, gr.Error) as error:
++            return None, json.dumps({"error": str(error)})
++
+     def generate(
+         self,
+@@ -459,5 +473,5 @@
+         model: str = h3.IDEOGRAM,
+         progress=gr.Progress(),
+-        *, loras=None,
++        *, loras=None, snapback=True,
+     ) -> tuple[Image.Image, str | None]:
+         prompt = (prompt or "").strip()
+@@ -516,4 +530,5 @@
+                 caption,
+                 reference_images=[images],
++                snapback=snapback,
+                 width=width,
+                 height=height,
+@@ -1004,4 +1019,10 @@
+               outputs=[result, expanded], api_name="generate_loras", concurrency_id="ideogram")
+
++        api_snapback = gr.Checkbox(value=True, visible=False)
++        gr.on(triggers=[], fn=runner.generate_edit,
++              inputs=[prompt, references, width, height, seed, magic_prompt, encoder, transparent,
++                      api_loras, auto_size, api_snapback],
++              outputs=[result, expanded], api_name="generate_edit", concurrency_id="ideogram")
++
+     # Model operations share a queue while the LoRA is temporarily enabled.
+     ui.queue(default_concurrency_limit=1, api_open=False).launch(
