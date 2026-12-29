@@ -111,23 +111,23 @@ class Ideogram4MRoPE(nn.Module):
         self.mrope_section = tuple(mrope_section)
         self.head_dim = head_dim
 
+    def _apply(self, fn, recurse=True):
+        # A model-wide half/bfloat16 cast rounds the table irreversibly. Keep
+        # the original FP32 values while still following device moves.
+        table = self.inv_freq
+        super()._apply(fn, recurse=recurse)
+        if self.inv_freq.dtype != torch.float32:
+            self.inv_freq = table.to(device=self.inv_freq.device, dtype=torch.float32)
+        return self
+
     @torch.no_grad()
     def forward(self, position_ids: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         # position_ids: (B, L, 3) of int.
         assert position_ids.ndim == 3 and position_ids.shape[-1] == 3
-        batch_size, seq_len, _ = position_ids.shape
-        
-        if self.inv_freq.device == torch.device("cpu"):
-            # sometimes it gets stuck on CPU
-            self.inv_freq = self.inv_freq.to(position_ids.device)
-
-        # (3, B, inv_freq_size, L)
+        # Broadcasting keeps the outer product in FP32 even under autocast.
+        # At image positions >= 65536 a BF16 matmul loses adjacent positions.
         pos = position_ids.permute(2, 0, 1).to(dtype=torch.float32)
-        inv_freq = self.inv_freq.to(dtype=torch.float32)[None, None, :, None].expand(
-            3, batch_size, -1, 1
-        )
-        freqs = inv_freq @ pos.unsqueeze(2)
-        freqs = freqs.transpose(2, 3)  # (3, B, L, inv_freq_size)
+        freqs = pos.unsqueeze(-1) * self.inv_freq.to(pos.device)  # (3, B, L, D/2)
 
         # interleaved mrope: pull H freqs into idx 1 mod 3, W freqs into idx 2 mod 3.
         freqs_t = freqs[0].clone()
