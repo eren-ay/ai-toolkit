@@ -146,13 +146,12 @@ class Ideogram46Pipeline:
             device,
             dtype,
         )
-        # The released model samples without guidance. A LoRA trained with
-        # caption dropout can use it: the extra pass swaps in the negative
-        # prompt and keeps the references.
+        # Ideogram 4.6 LoRA training drops text and references together.
+        # The negative branch uses the full text-only template, with no images.
         do_cfg = guidance_scale > 1.0
         if do_cfg:
             uncond_feats, uncond_mask = pad_text_features(
-                model.text_features_for_references(unconditional_embeds, ref_tokens),
+                model.text_features_for_references(unconditional_embeds, None),
                 device,
                 dtype,
             )
@@ -165,7 +164,7 @@ class Ideogram46Pipeline:
             )
             if do_cfg:
                 v_uncond = predict_velocity(
-                    transformer, latents.to(dtype), t01, uncond_feats, uncond_mask, **refs
+                    transformer, latents.to(dtype), t01, uncond_feats, uncond_mask
                 )
                 v = v_uncond + guidance_scale * (v - v_uncond)
             latents = latents + v.to(torch.float32) * (sigma_next - sigma)

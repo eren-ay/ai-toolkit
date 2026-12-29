@@ -3,6 +3,7 @@
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import torch
@@ -11,7 +12,18 @@ import torch
 # kernels at import time, even when running the CPU tests.
 _MODELS = Path(__file__).resolve().parents[1] / "extensions_built_in" / "diffusion_models"
 with patch.object(sys, "path", [str(_MODELS), *sys.path]):
-    from ideogram4.src.transformer import Ideogram4Config, Ideogram4MRoPE
+    from ideogram4.ideogram46 import Ideogram46Model
+    from ideogram4.src.pipeline46 import Ideogram46Pipeline
+    from ideogram4.src.transformer import (
+        Ideogram4Config, Ideogram4MRoPE, Ideogram4Transformer2DModel,
+    )
+
+
+def small_transformer():
+    return Ideogram4Transformer2DModel(Ideogram4Config(
+        emb_dim=256, num_layers=1, num_heads=1, intermediate_size=256,
+        adanln_dim=64, in_channels=4, ref_in_channels=8, llm_features_dim=16,
+    ))
 
 
 class RotaryPrecisionTest(unittest.TestCase):
@@ -41,3 +53,51 @@ class RotaryPrecisionTest(unittest.TestCase):
     @unittest.skipUnless(torch.cuda.is_available(), "requires CUDA")
     def test_cuda(self):
         self.check_precision("cuda")
+
+
+class ReferenceGuidanceTest(unittest.TestCase):
+    def sample(self, scale, references=True):
+        transformer = small_transformer().eval()
+        calls = []
+        transformer.register_forward_pre_hook(
+            lambda module, args, kwargs: calls.append(kwargs), with_kwargs=True
+        )
+
+        class Preview:
+            text_features_for_references = Ideogram46Model.text_features_for_references
+            generation_prompt_length = 2
+            device_torch = torch.device("cpu")
+            torch_dtype = torch.float32
+            model_config = SimpleNamespace(model_kwargs={})
+            vae_scale_factor = 8
+            patch_size = 2
+
+            def decode_latents(self, x, **kwargs):
+                return x[:, :3]
+
+        model = Preview()
+        model.transformer = transformer
+        Ideogram46Pipeline(model)(
+            SimpleNamespace(text_embeds=[torch.ones(5, 16)]),
+            SimpleNamespace(text_embeds=[torch.full((4, 16), -1.0)]) if scale > 1 else None,
+            height=32, width=32, num_inference_steps=1, guidance_scale=scale,
+            ref_tokens=[torch.ones(2, 8)] if references else None,
+            ref_grids=[[(1, 1), (1, 1)]] if references else None,
+        )
+        return calls
+
+    def test_guidance_drops_images_and_keeps_full_negative_prompt(self):
+        positive, negative = self.sample(3)
+        self.assertEqual(positive["indicator"].tolist(), [[3, 3, 3, 5, 5, 2, 2, 2, 2]])
+        self.assertIn("ref_latents", positive)
+        self.assertNotIn("ref_latents", negative)
+        self.assertEqual(negative["indicator"].tolist(), [[3, 3, 3, 3, 2, 2, 2, 2]])
+
+    def test_default_does_not_require_negative_prompt(self):
+        positive, = self.sample(1)
+        self.assertIn("ref_latents", positive)
+
+    def test_text_only_uses_complete_prompts(self):
+        positive, negative = self.sample(3, references=False)
+        self.assertEqual(positive["indicator"].tolist(), [[3] * 5 + [2] * 4])
+        self.assertEqual(negative["indicator"].tolist(), [[3] * 4 + [2] * 4])
