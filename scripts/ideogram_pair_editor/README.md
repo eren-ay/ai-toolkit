@@ -93,6 +93,14 @@ Keep the source files in place while reviewing them.
    only helps prioritize review. Camera estimates, text, makeup and quality ratings
    can be wrong.
 
+   Use **Ask Muse** beside one field or open **Chat** to work across a section
+   or the whole draft. Try “Check which hand is near the face” and follow up
+   with “Shorten that to one phrase.” Local Muse receives the selected version,
+   its face crop when available, the current draft and up to four recent turns.
+   **Apply** and **Apply all** change the draft only. Teal borders and section
+   dots mark unsaved edits in **Fields**. Each version keeps its own conversation
+   in this tab until you clear it or reload. Chats are excluded from JSON exports.
+
    **Save draft** (Ctrl/Cmd+S) saves edits for later. **Review & next**
    (Ctrl/Cmd+Enter) confirms the record and moves to another draft. **Reopen**
    removes confirmation. Arrow keys outside the fields browse the current filter.

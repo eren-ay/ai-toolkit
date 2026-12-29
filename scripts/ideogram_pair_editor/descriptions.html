@@ -79,13 +79,38 @@
             <h1>Description</h1>
             <span id="badge"></span>
             <div class="grow"></div>
-            <div class="toggles"><button id="fields">Fields</button><button id="json">JSON</button></div>
+            <div class="toggles">
+              <button id="fields">Fields</button>
+              <button id="chat">Chat</button>
+              <button id="json">JSON</button>
+            </div>
           </div>
           <div id="sections"></div>
           <div id="scroll">
             <div id="empty">Loading versions…</div>
             <div id="formFields"></div>
             <textarea id="raw" spellcheck="false" aria-label="Editable description JSON" hidden></textarea>
+          </div>
+          <div id="chatPanel" hidden>
+            <div class="chatHead">
+              <strong>Muse</strong>
+              <select id="chatScope" aria-label="Fields Muse can suggest changes to"></select>
+              <button id="clearChat" title="Clear this version’s conversation">Clear</button>
+            </div>
+            <div id="messages" role="log" aria-label="Conversation with Muse"></div>
+            <div id="chatComposer">
+              <textarea
+                id="question"
+                aria-label="Message Muse"
+                rows="2"
+                maxlength="1200"
+                placeholder="Ask about this version or request a change…"
+              ></textarea>
+              <div class="actions">
+                <span class="grow">Enter to send · Shift + Enter for a new line</span>
+                <button id="sendChat" class="primary">Send ↑</button>
+              </div>
+            </div>
           </div>
           <div class="saveBar">
             <div id="feedback" role="status">Review each version before using its description in drafts.</div>

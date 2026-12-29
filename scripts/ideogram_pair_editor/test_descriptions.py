@@ -71,6 +71,98 @@ class DescriptionTests(unittest.TestCase):
         record = self.library.get(self.names[i])
         return {k: record[k] for k in desc.Edit.model_fields}
 
+    def chat_payload(self):
+        item = self.edit()
+        del item["reviewed"]
+        return dict(item, scope="overview.summary", message="Shorten the summary")
+
+    def test_chat_uses_draft_and_history_without_saving(self):
+        self.generate()
+        before = self.edit()
+        item = self.chat_payload()
+        item["description"]["overview"]["summary"] = "Manual change"
+        item["history"] = [{"question": "Check the pose", "answer": "Pose checked"}]
+        self.infer.return_value = {
+            "reply": "Here is a revision.",
+            "changes": [{"field": "overview.summary", "value": "Revised summary"}],
+        }
+        response = self.client.post("/descriptions/chat", json=item)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.json()["changes"], {"overview.summary": "Revised summary"}
+        )
+        content, schema, _, _ = self.infer.call_args.args
+        self.assertEqual(content[0]["type"], "image_url")
+        self.assertIn("Manual change", content[-1]["text"])
+        self.assertIn("Pose checked", content[-1]["text"])
+        fields = schema["properties"]["changes"]["items"]["properties"]["field"]
+        self.assertEqual(fields["enum"], ["overview.summary"])
+        self.assertEqual(before, self.edit())
+
+    def test_chat_can_fill_a_blank_draft_field_without_relaxing_save_checks(self):
+        self.generate()
+        item = self.chat_payload()
+        item["description"]["overview"]["summary"] = ""
+        self.infer.return_value = {
+            "reply": "Here's a summary.",
+            "changes": [{"field": "overview.summary", "value": "New wording"}],
+        }
+        response = self.client.post("/descriptions/chat", json=item)
+        self.assertEqual(
+            response.json()["changes"], {"overview.summary": "New wording"}
+        )
+        edit = {**self.edit(), "description": item["description"]}
+        self.assertEqual(
+            self.client.post("/descriptions/save", json=edit).status_code, 422
+        )
+
+    def test_chat_checks_versions_and_lock_before_and_after_inference(self):
+        self.generate()
+        item = self.chat_payload()
+        self.infer.reset_mock()
+
+        def post(**kw):
+            return self.client.post("/descriptions/chat", json={**item, **kw})
+
+        self.assertEqual(post(message="  ").status_code, 422)
+        self.assertEqual(post(message="x" * 1201).status_code, 422)
+        self.assertEqual(post(scope="reviewed").status_code, 422)
+        self.assertEqual(post(description={}).status_code, 422)
+        self.assertEqual(post(version=0).status_code, 409)
+        self.assertEqual(post(sha256="old").status_code, 409)
+        with self.gate:
+            self.assertEqual(post().status_code, 409)
+        self.infer.assert_not_called()
+
+        def concurrent_edit(*args):
+            self.library.save(desc.Edit(**self.edit()))
+            return {"reply": "Looks good", "changes": []}
+
+        self.infer.side_effect = concurrent_edit
+        self.assertEqual(post().status_code, 409)
+        self.assertFalse(self.gate.locked())
+
+    def test_chat_rejects_unknown_or_out_of_scope_fields(self):
+        self.generate()
+        item = self.chat_payload()
+        for field in ("reviewed", "pose.action", "overview.summary"):
+            self.infer.return_value = {
+                "reply": "OK",
+                "changes": [
+                    {
+                        "field": field,
+                        "value": "x" * 1201
+                        if field == "overview.summary"
+                        else "edited",
+                    }
+                ],
+            }
+            with self.assertLogs(desc.LOG, level="ERROR"):
+                response = self.client.post("/descriptions/chat", json=item)
+            self.assertEqual(response.status_code, 503)
+            self.assertFalse(self.gate.locked())
+        self.assertEqual(self.edit()["version"], 1)
+
     def test_resume_and_digest(self):
         self.generate()
         self.assertEqual(self.infer.call_count, 2)
@@ -295,6 +387,24 @@ class DescriptionTests(unittest.TestCase):
             )
             self.assertEqual(im.getpixel((1, 1)), (192, 192, 192))
             self.assertEqual(im.getpixel((10, 10)), (255, 0, 0))
+            request = {
+                "image": row["key"],
+                "version": doc["version"],
+                "sha256": doc["sha256"],
+                "description": doc["description"],
+                "message": "Check the background",
+            }
+            result = {
+                "reply": "Checked",
+                "changes": [{"field": "scene.background", "value": "wall"}],
+            }
+            with patch.object(muse, "complete", return_value=result) as complete:
+                response = self.client.post("/descriptions/chat", json=request)
+                content = complete.call_args.args[0]
+                self.assertEqual(content[0], muse.photo(im))
+                self.assertIn(desc.CUTOUT_GUIDE, content[-1]["text"])
+                self.assertEqual(response.json()["changes"], {})
+            self.assertEqual(self.library.get(row["key"]), doc)
             opts[name]["subjects"]["target"]["enabled"] = True
             self.assertEqual(self.library.get(row["key"]), doc)
             self.assertTrue(

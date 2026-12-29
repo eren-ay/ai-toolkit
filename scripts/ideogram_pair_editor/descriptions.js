@@ -46,7 +46,7 @@ let entries = [],
   record = null,
   values = null,
   section = 'overview',
-  raw = false,
+  mode = 'fields',
   dirty = false,
   busy = false,
   loading = false,
@@ -95,11 +95,12 @@ function safeToLeave() {
   return !busy && (!dirty || confirm('Discard unsaved changes to this description?'));
 }
 function controls() {
-  for (const id of ['save', 'approve', 'json', 'fields', 'revert']) $(id).disabled = busy || !record;
+  for (const id of ['save', 'approve', 'json', 'fields', 'chat', 'revert']) $(id).disabled = busy || !record;
   $('revert').disabled = !dirty || busy;
   $('save').disabled = busy || !record || (!dirty && !record.reviewed);
   $('save').textContent = record?.reviewed && !dirty ? 'Reopen' : 'Save draft';
   $('approve').textContent = record?.reviewed && !dirty ? 'Next draft →' : '✓ Review & next';
+  $('chatPanel').inert = busy;
   $('formFields').inert = busy;
   $('sections').inert = busy;
   $('raw').readOnly = busy;
@@ -108,6 +109,7 @@ function controls() {
 }
 function changed() {
   dirty = true;
+  highlightEdits();
   announce('Unsaved changes · Ctrl + S saves a draft. Review & next confirms your edits.');
   controls();
 }
@@ -249,6 +251,9 @@ async function openImage(name) {
   $('detail').hidden = true;
   dirty = false;
   record = null;
+  thread = null;
+  $('chatPanel').hidden = true;
+  $('scroll').hidden = false;
   values = null;
   const row = shown.find((x) => x.image === name);
   showVersions(row);
@@ -286,6 +291,7 @@ async function openImage(name) {
     const data = await api('item?name=' + encodeURIComponent(name));
     if (seq !== generation) return;
     record = data;
+    openThread();
     values = structuredClone(data.description);
     $('empty').hidden = true;
     $('size').textContent =
@@ -296,7 +302,8 @@ async function openImage(name) {
       data.source.height;
     const s = data.sapiens;
     $('detail').hidden = !s.face_box_xyxy;
-    if (s.face_box_xyxy && ['face', 'makeup', 'expression'].includes(section) && !raw) showDetail(true);
+    if (s.face_box_xyxy && ['face', 'makeup', 'expression'].includes(section) && mode === 'fields')
+      showDetail(true);
     $('faceSize').textContent = s.face_width_px
       ? 'Face ≈ ' + s.face_width_px + ' px wide'
       : 'Face box unconfirmed';
@@ -377,15 +384,233 @@ function framingCheck() {
   };
   return box;
 }
+// Conversations live only in this page. Keep the rendered version key (including
+// role) and source digest separate, even for two pixel-identical cutouts.
+const threads = new Map();
+let thread;
+function openThread() {
+  const key = current + ':' + record.sha256;
+  if (!threads.has(key)) threads.set(key, { turns: [], scope: '', draft: '' });
+  thread = threads.get(key);
+}
+function fieldTitle(field) {
+  return field.split('.').map(title).join(' · ');
+}
+function askField(field) {
+  thread.scope = field;
+  setMode('chat');
+  $('question').focus();
+}
+function chatControls() {
+  $('sendChat').disabled = busy || !!thread.pending || !$('question').value.trim();
+  $('clearChat').disabled = busy || !!thread.pending || !thread.turns.length;
+  $('chatScope').disabled = busy || !!thread.pending;
+  $('question').readOnly = busy;
+}
+function applySuggestion(turn, fields) {
+  if (busy || thread.pending || turn !== thread.turns.at(-1)) return;
+  for (const field of fields) {
+    const [group, key] = field.split('.');
+    if (values[group][key] !== turn.before[field]) continue;
+    values[group][key] = turn.changes[field];
+    section = group;
+    changed();
+  }
+  drawChat(true);
+}
+function drawTurn(turn, latest) {
+  const box = node('div', null, 'museReply');
+  box.append(node('strong', 'Muse'), node('div', turn.reply, 'chatText'));
+  const available = [];
+  for (const [field, text] of Object.entries(turn.changes)) {
+    const [group, key] = field.split('.');
+    const value = values[group][key];
+    const item = node('div', null, 'suggestion');
+    const bar = node('div', null, 'row');
+    bar.append(node('strong', fieldTitle(field)), node('span', null, 'grow'));
+    if (latest) {
+      const matches = value === turn.before[field];
+      if (matches) available.push(field);
+      const button = node('button', matches ? 'Apply' : value === text ? 'Applied' : 'Field edited');
+      button.disabled = !matches || busy || !!thread.pending;
+      button.onclick = () => applySuggestion(turn, [field]);
+      bar.append(button);
+    }
+    item.append(bar, node('small', 'Before · ' + turn.before[field]), node('div', text));
+    box.append(item);
+  }
+  if (available.length > 1) {
+    const all = node('button', 'Apply all (' + available.length + ')', 'applyAll');
+    all.disabled = busy || !!thread.pending;
+    all.onclick = () => applySuggestion(turn, available);
+    box.append(all);
+  }
+  return box;
+}
+function drawChat(keepScroll = false) {
+  const list = $('messages'),
+    top = list.scrollTop;
+  const scope = $('chatScope');
+  scope.replaceChildren(new Option('All fields', ''));
+  for (const group of Object.keys(values)) scope.add(new Option(title(group), group));
+  const field = thread.scope.includes('.') ? thread.scope : thread.turns.at(-1)?.scope;
+  if (field?.includes('.')) scope.add(new Option(fieldTitle(field), field));
+  scope.value = thread.scope;
+  $('question').value = thread.draft;
+  list.replaceChildren();
+  const newScope = thread.scope !== thread.turns.at(-1)?.scope;
+  if (!thread.turns.length && !thread.pending) {
+    list.append(
+      node('h2', 'Refine this description'),
+      node(
+        'p',
+        'Muse checks this image version and your current edits. Apply suggestions to the draft, then save when ready.',
+        'guide',
+      ),
+    );
+  }
+  for (const turn of thread.turns) {
+    list.append(
+      node('div', turn.question, 'userMessage'),
+      drawTurn(turn, !newScope && turn === thread.turns.at(-1)),
+    );
+  }
+  if (newScope && !thread.pending) {
+    if (thread.scope.includes('.')) {
+      const [group, key] = thread.scope.split('.');
+      list.append(node('div', 'Current · ' + (values[group][key] || 'Empty field'), 'currentField'));
+    }
+    const ideas = thread.scope
+      ? [
+          [
+            'Check accuracy',
+            'Check the selected details against the image. Correct any unsupported claims and flag uncertainty.',
+          ],
+          ['Make more precise', 'Describe the selected details more precisely using only visible evidence.'],
+          ['Shorten', 'Shorten the selected wording without losing visible details.'],
+        ]
+      : [
+          [
+            'Tighten summary',
+            'Rewrite only the summary in one natural sentence with the most distinctive visible details.',
+          ],
+          [
+            'Check pose & gaze',
+            'Check hand positions, pose and gaze against the image. Fix any mistakes using viewer directions.',
+          ],
+          [
+            'Clarify outfit',
+            'Refine the outfit fields with visible colors, patterns and accessories. Avoid guessing materials.',
+          ],
+        ];
+    for (const [label, prompt] of ideas) {
+      const button = node('button', label, 'chatIdea');
+      button.onclick = () => {
+        thread.draft = $('question').value = prompt;
+        chatControls();
+        $('question').focus();
+      };
+      list.append(button);
+    }
+  }
+  if (thread.pending)
+    list.append(
+      node('div', thread.pending, 'userMessage'),
+      node('div', 'Muse is checking the image…', 'guide'),
+    );
+  if (thread.error) list.append(node('div', thread.error, 'chatError'));
+  chatControls();
+  list.scrollTop = keepScroll ? top : list.scrollHeight;
+}
+async function sendChat() {
+  const chat = thread;
+  const question = chat.draft.trim();
+  if (!question || busy || chat.pending || !record) return;
+  const snapshot = structuredClone(values);
+  const scope = chat.scope;
+  const history = chat.turns.slice(-4).map((turn) => ({
+    question: (turn.scope ? '[' + turn.scope + '] ' + turn.question : turn.question).slice(0, 1200),
+    answer: (turn.reply + '\n' + JSON.stringify(turn.changes)).slice(0, 2400),
+  }));
+  chat.pending = question;
+  chat.draft = chat.error = '';
+  drawChat();
+  try {
+    const { reply, changes } = await api('chat', {
+      image: current,
+      sha256: record.sha256,
+      version: record.version,
+      description: snapshot,
+      scope,
+      message: question,
+      history,
+    });
+    const before = {};
+    for (const field of Object.keys(changes)) {
+      const [group, key] = field.split('.');
+      before[field] = snapshot[group][key];
+    }
+    chat.turns.push({ question, reply, changes, before, scope });
+    if (chat.turns.length > 12) chat.turns.shift();
+  } catch (error) {
+    chat.error = error.message;
+    if (!chat.draft) chat.draft = question;
+  } finally {
+    chat.pending = '';
+    if (chat === thread && mode === 'chat' && record) drawChat();
+  }
+}
+$('question').oninput = () => {
+  thread.draft = $('question').value;
+  chatControls();
+};
+$('question').onkeydown = (event) => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    event.stopPropagation();
+    sendChat();
+  }
+};
+$('chatScope').onchange = () => {
+  thread.scope = $('chatScope').value;
+  drawChat();
+};
+$('clearChat').onclick = () => {
+  thread.turns = [];
+  thread.error = '';
+  drawChat();
+  $('question').focus();
+};
+$('sendChat').onclick = sendChat;
+function setMode(next) {
+  if (!record || busy || mode === next) return;
+  if (mode === 'json') {
+    try {
+      readRaw();
+    } catch (e) {
+      showError(e);
+      return;
+    }
+  }
+  mode = next;
+  showDetail(mode === 'fields' && ['face', 'makeup', 'expression'].includes(section));
+  drawFields();
+}
+
 function drawFields() {
   controls();
   $('sections').replaceChildren();
   $('formFields').replaceChildren();
   $('scroll').scrollTop = 0;
-  $('fields').classList.toggle('on', !raw);
-  $('json').classList.toggle('on', raw);
-  $('raw').hidden = !raw;
-  if (raw) {
+  for (const id of ['fields', 'json', 'chat']) {
+    $(id).classList.toggle('on', mode === id);
+    $(id).setAttribute('aria-pressed', String(mode === id));
+  }
+  $('scroll').hidden = mode === 'chat';
+  $('chatPanel').hidden = mode !== 'chat';
+  $('raw').hidden = mode !== 'json';
+  if (mode === 'chat') return drawChat();
+  if (mode === 'json') {
     $('raw').value = JSON.stringify(values, null, 2);
     $('raw').scrollTop = 0;
     return;
@@ -393,6 +618,7 @@ function drawFields() {
   for (const key of Object.keys(values)) {
     const tab = node('button', title(key), key === section ? 'on' : '');
     tab.setAttribute('aria-pressed', String(key === section));
+    tab.dataset.section = key;
     tab.onclick = () => {
       section = key;
       showDetail(['face', 'makeup', 'expression'].includes(section));
@@ -420,22 +646,43 @@ function drawFields() {
     $('formFields').append(line);
   }
   for (const [key, text] of Object.entries(values[section])) {
-    const label = node(
-      'label',
-      title(key),
-      key === 'summary' || key === 'review_notes' || text.length > 95 ? 'wide' : '',
-    );
+    const field = section + '.' + key;
+    const wide = key === 'summary' || key === 'review_notes' || text.length > 95;
+    const fieldBox = node('div', null, wide ? 'descriptionField wide' : 'descriptionField');
+    const bar = node('div', null, 'row');
+    const label = node('label', title(key));
+    label.htmlFor = 'edit-' + field;
+    const ask = node('button', 'Ask Muse', 'askField');
+    ask.setAttribute('aria-label', 'Ask Muse about ' + title(key));
+    ask.onclick = () => askField(field);
+    bar.append(label, node('span', null, 'grow'), ask);
     const inp = node('textarea');
-    inp.dataset.field = section + '.' + key;
-    inp.rows = key === 'summary' ? 3 : 2;
+    inp.id = label.htmlFor;
+    inp.dataset.field = field;
+    inp.rows = key === 'summary' ? 3 : 1;
     inp.value = text;
     inp.maxLength = 1200;
     inp.oninput = () => {
       values[section][key] = inp.value;
       changed();
     };
-    label.append(inp);
-    $('formFields').append(label);
+    fieldBox.append(bar, inp);
+    $('formFields').append(fieldBox);
+  }
+  highlightEdits();
+}
+function highlightEdits() {
+  if (mode !== 'fields') return;
+  for (const tab of $('sections').children) {
+    const group = tab.dataset.section;
+    tab.classList.toggle(
+      'edited',
+      Object.keys(values[group]).some((k) => values[group][k] !== record.description[group][k]),
+    );
+  }
+  for (const input of $('formFields').querySelectorAll('[data-field]')) {
+    const [group, key] = input.dataset.field.split('.');
+    input.classList.toggle('edited', input.value !== record.description[group][key]);
   }
 }
 function readRaw() {
@@ -478,7 +725,7 @@ async function save(reviewed) {
     return;
   }
   try {
-    if (raw) readRaw();
+    if (mode === 'json') readRaw();
     for (const [group, fields] of Object.entries(values)) {
       for (const [key, text] of Object.entries(fields)) {
         if (!text.trim() || text.length > 1200)
@@ -621,22 +868,7 @@ $('viewFilter').onchange = $('folder').onchange = $('filter').onchange = setFilt
 $('prevImage').onclick = () => step(-1);
 $('nextImage').onclick = () => step(1);
 $('raw').oninput = changed;
-$('fields').onclick = () => {
-  if (raw)
-    try {
-      readRaw();
-      raw = false;
-      drawFields();
-    } catch (e) {
-      showError(e);
-    }
-};
-$('json').onclick = () => {
-  if (!raw) {
-    raw = true;
-    drawFields();
-  }
-};
+for (const id of ['fields', 'chat', 'json']) $(id).onclick = () => setMode(id);
 $('save').onclick = () => save(false);
 $('approve').onclick = () => save(true);
 $('revert').onclick = () => {
@@ -656,7 +888,7 @@ window.addEventListener('beforeunload', (event) => {
   }
 });
 document.addEventListener('keydown', (e) => {
-  if ($('lightbox').open) return;
+  if ($('lightbox').open || e.target === $('question')) return;
   if (e.ctrlKey || e.metaKey) {
     if (e.key.toLowerCase() === 's' || e.key === 'Enter') {
       e.preventDefault();
