@@ -20,6 +20,7 @@ const tips = {
 };
 const titles = {
   overview: 'Overview',
+  medium: 'Image Type',
   expression: 'Expression',
   overlays: 'Text & UI',
   quality: 'Quality',
