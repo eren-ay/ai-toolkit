@@ -21,6 +21,40 @@ The preset sets `model.arch` to `ideogram4.6:nf4` and
 and layer offloading off. The checkpoint is already quantized. Train a
 separate LoRA with `train_text_encoder: false` and no merge on save.
 
+## Choose a LoRA training preset
+
+In **New Job**, select **LoRA Trainer**, the local NF4 architecture and **LoRA**
+as the target. Under **Training**, choose a preset and click **Apply preset**.
+Selecting an option alone leaves the job unchanged. Settings stay editable.
+
+| Preset | Rank and alpha | Learning rate | Images per update on one GPU |
+| --- | ---: | ---: | ---: |
+| Identity | 16 | 2e-5 | 1 |
+| Balanced | 32 | 1e-5 | 1 |
+| High capacity | 64 | 1e-5 | 1 |
+| Official recipe | 256 | 1e-5 | 48 |
+
+Only the last row follows [Ideogram's published recipe](https://github.com/ideogram-oss/ideogram4.6/blob/main/examples/lora_training/README.md).
+It uses batch size 1 with 48 accumulation passes to match the published
+eight-GPU batch. That means 120,000 training examples across 2,500 updates.
+Rank 256 with FP32 optimizer state and EMA can exceed available VRAM even
+with a packed base. The first three options are smaller local adaptations.
+
+All four use constant AdamW with betas 0.9 and 0.95, epsilon 1e-15 and zero
+weight decay. They set training seed 0, resolution-aware logit-normal noise
+sampling, gradient checkpointing, EMA decay 0.999 and saves every 500 steps.
+The toolkit trains FP32 adapters on fused attention and feed-forward layers
+and saves EMA weights in its normal LoRA checkpoints. It uses its own
+aspect-ratio buckets and separate caption and reference token limits.
+
+Applying a preset clears the training adapter, resets layer filters and
+sets all datasets to 1024 px with caching and 10% caption dropout.
+**Drop references and trigger with caption** removes the trigger and all
+input images from the same dropped example. Leave reference paths empty
+for text-to-image training. For edits, keep the reference paths and use
+the edit instruction as the caption. Check the selected dataset and use
+a new job name for a fresh run.
+
 ## Generate with Image Studio
 
 The local Heretic preset in **Generate** sends requests to Image Studio at

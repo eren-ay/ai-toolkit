@@ -31,6 +31,8 @@ import AddSingleImageModal, { openAddImageModal } from '@/components/AddSingleIm
 import SampleControlImage from '@/components/SampleControlImage';
 import { FlipHorizontal2, FlipVertical2 } from 'lucide-react';
 import { handleModelArchChange } from './utils';
+import IdeogramPresetPicker from './IdeogramPresetPicker';
+import { applyIdeogramPreset, hasPresetOptimizer, ideogramNF4, presetDataset } from './ideogramPresets';
 import { IoFlaskSharp } from 'react-icons/io5';
 import { isMac } from '@/helpers/basic';
 
@@ -83,6 +85,8 @@ export default function SimpleJob({
     return sections;
   }, [modelArch, jobType]);
 
+  const processConfig = jobConfig.config.process[0];
+  const isIdeogramNF4 = processConfig.model.arch === ideogramNF4;
   const isVideoModel = !!(modelArch?.group === 'video');
   const isAudioModel = !!(modelArch?.group === 'audio');
   // text-generating models: samples are media in, text out (no size)
@@ -629,7 +633,7 @@ export default function SimpleJob({
                 {disableSections.includes('network.conv') ? null : (
                   <NumberInput
                     label="Conv Rank"
-                    value={jobConfig.config.process[0].network.conv}
+                    value={jobConfig.config.process[0].network.conv ?? null}
                     onChange={value => {
                       console.log('onChange', value);
                       setJobConfig(value, 'config.process[0].network.conv');
@@ -706,6 +710,12 @@ export default function SimpleJob({
         </div>
         <div>
           <Card title="Training">
+            {isIdeogramNF4 && processConfig.type === 'diffusion_trainer' && processConfig.network?.type === 'lora' && (
+              <IdeogramPresetPicker
+                initialRank={processConfig.network.linear}
+                onApply={preset => setJobConfig(applyIdeogramPreset(processConfig, preset), 'config.process[0]')}
+              />
+            )}
             <div className={trainingBarClass}>
               <div>
                 <NumberInput
@@ -739,7 +749,13 @@ export default function SimpleJob({
                 <SelectInput
                   label="Optimizer"
                   value={jobConfig.config.process[0].train.optimizer}
-                  onChange={value => setJobConfig(value, 'config.process[0].train.optimizer')}
+                  onChange={value => {
+                    const params = processConfig.train.optimizer_params;
+                    if (isIdeogramNF4 && value !== 'adamw' && hasPresetOptimizer(processConfig.train)) {
+                      setJobConfig({ weight_decay: params.weight_decay }, 'config.process[0].train.optimizer_params');
+                    }
+                    setJobConfig(value, 'config.process[0].train.optimizer');
+                  }}
                   options={[
                     { value: 'adafactor', label: 'Adafactor' },
                     { value: 'adam', label: 'Adam' },
@@ -781,6 +797,9 @@ export default function SimpleJob({
                       disabled={disableSections.includes('train.timestep_type') || false}
                       onChange={value => setJobConfig(value, 'config.process[0].train.timestep_type')}
                       options={[
+                        ...(isIdeogramNF4
+                          ? [{ value: 'ideogram_logit_normal', label: 'Ideogram logit-normal' }]
+                          : []),
                         { value: 'sigmoid', label: 'Sigmoid' },
                         { value: 'linear', label: 'Linear' },
                         { value: 'shift', label: 'Shift' },
@@ -1373,6 +1392,14 @@ export default function SimpleJob({
                         min={0}
                         required
                       />
+                      {isIdeogramNF4 && (
+                        <Checkbox
+                          label="Drop references and trigger with caption"
+                          className="pt-2"
+                          checked={dataset.unconditional_dropout ?? false}
+                          onChange={value => setJobConfig(value, `config.process[0].datasets[${i}].unconditional_dropout`)}
+                        />
+                      )}
                       <CreatableSelectInput
                         label="Caption Extension"
                         className="pt-2"
@@ -1540,7 +1567,11 @@ export default function SimpleJob({
                       (newDataset as any)[key.slice(idx + marker.length)] = modelArch!.defaults![key][0];
                     }
                   }
-                  setJobConfig([...jobConfig.config.process[0].datasets, newDataset], 'config.process[0].datasets');
+                  const usePreset = isIdeogramNF4 && processConfig.datasets.some(ds => ds.unconditional_dropout);
+                  setJobConfig(
+                    [...processConfig.datasets, usePreset ? presetDataset(newDataset) : newDataset],
+                    'config.process[0].datasets',
+                  );
                 }}
                 className="w-full px-4 py-2 bg-gray-700 hover:bg-gray-600 rounded-lg transition-colors"
               >

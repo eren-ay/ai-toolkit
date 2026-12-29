@@ -466,8 +466,15 @@ class Ideogram46Model(Ideogram4Model):
                 control = batch.control_tensor
             if control is not None:
                 pixels_per_token = self.vae_scale_factor * self.patch_size
+                controls = self._normalize_control_images(control, batch_size)
+                # An unconditional example must lose all its references, including
+                # when the cached blank caption was chosen by the data loader.
+                controls = [
+                    [] if item.drop_conditioning else refs
+                    for item, refs in zip(batch.file_items, controls)
+                ]
                 ref_tokens, ref_grids = self.encode_reference_images(
-                    self._normalize_control_images(control, batch_size),
+                    controls,
                     gh * pixels_per_token * gw * pixels_per_token,
                 )
 
@@ -478,15 +485,17 @@ class Ideogram46Model(Ideogram4Model):
             self.torch_dtype,
         )
 
-        return predict_velocity(
-            self.transformer,
-            latent_model_input.to(self.device_torch),
-            t01,
-            llm_features,
-            text_mask,
-            ref_tokens=ref_tokens,
-            ref_grids=ref_grids,
-        )
+        # The 4.6 trainer requires explicit dtypes in the forward pass.
+        with torch.autocast(device_type=self.device_torch.type, enabled=False):
+            return predict_velocity(
+                self.transformer,
+                latent_model_input.to(self.device_torch),
+                t01,
+                llm_features,
+                text_mask,
+                ref_tokens=ref_tokens,
+                ref_grids=ref_grids,
+            )
 
     def get_base_model_version(self):
         return "ideogram4.6"

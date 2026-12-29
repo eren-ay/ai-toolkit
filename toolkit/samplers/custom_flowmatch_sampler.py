@@ -128,6 +128,15 @@ class CustomFlowMatchEulerDiscreteScheduler(FlowMatchEulerDiscreteScheduler):
             timesteps = torch.linspace(1000, 1, num_timesteps, device=device)
             self.timesteps = timesteps
             return timesteps
+        elif timestep_type == 'ideogram_logit_normal':
+            # Ideogram 4.6 samples noise sigma directly. Its patched latent
+            # grid has one token per 16x16 pixels. Shift from a 512px base.
+            height, width = latents.shape[-2:]
+            mu = 1.0 + 0.5 * math.log(height * width / (32 * 32))
+            sigma = torch.sigmoid(torch.randn(num_timesteps, device=device) + mu)
+            self.timesteps = sigma.sort(descending=True).values * 1000
+            self.sigmas = torch.cat([self.timesteps / 1000, sigma.new_zeros(1)])
+            return self.timesteps
         elif timestep_type == 'sigmoid':
             # distribute them closer to center. Inference distributes them as a bias toward first
             # Generate values from 0 to 1

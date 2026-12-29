@@ -448,6 +448,10 @@ class CaptionProcessingDTOMixin:
             self.trigger_word = dataset_config.trigger_word
 
     @property
+    def drop_conditioning(self: 'FileItemDTO') -> bool:
+        return self.dataset_config.unconditional_dropout and self._caption_was_dropped
+
+    @property
     def add_trigger_if_missing(self: 'FileItemDTO') -> bool:
         # reg items only get a trigger word set on their own dataset, never the global one
         return not self.is_reg or self.dataset_config.has_own_trigger_word
@@ -537,12 +541,15 @@ class CaptionProcessingDTOMixin:
             raw_caption = self.raw_caption
         if raw_caption is None:
             raw_caption = ''
-        # handle dropout
+        # Track live dropout just like cached embedding dropout. A short
+        # caption lookup must not overwrite the main caption's decision.
+        if not short_caption and not self.dataset_config.cache_text_embeddings:
+            self._caption_was_dropped = False
         if self.dataset_config.caption_dropout_rate > 0 and not short_caption and not self.dataset_config.cache_text_embeddings:
             # get a random float form 0 to 1
             rand = random.random()
             if rand < self.dataset_config.caption_dropout_rate:
-                # drop the caption
+                self._caption_was_dropped = True
                 return ''
 
         # tag-style token ops (dropout / shuffle) split on commas; anything else keeps the
@@ -2434,6 +2441,8 @@ class TextEmbeddingFileItemDTOMixin:
         return self._dop_text_embedding_path
 
     def get_dropout_caption(self: 'FileItemDTO'):
+        if self.dataset_config.unconditional_dropout:
+            return ''
         # when encoding live, dropped captions still get the trigger word injected
         # downstream (add_trigger_if_missing), so match that here
         if self.trigger_word is not None and self.add_trigger_if_missing:

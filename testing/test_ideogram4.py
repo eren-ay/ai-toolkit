@@ -163,3 +163,79 @@ class CompactConditioningTest(unittest.TestCase):
                 torch.empty(1, 0, 16), torch.empty(1, 0),
             )
         self.assertTrue(torch.isfinite(result).all())
+
+
+class IdeogramTrainingPresetTest(unittest.TestCase):
+    def test_resolution_shift_and_noise_direction(self):
+        scheduler = Ideogram46Model.get_train_scheduler()
+        for height, width in [(32, 32), (64, 64), (32, 64)]:
+            clean = torch.zeros(1, 1, height, width)
+            with patch("torch.randn", return_value=torch.tensor([-1., 1., 0.])):
+                times = scheduler.set_train_timesteps(
+                    3, "cpu", timestep_type="ideogram_logit_normal", latents=clean,
+                )
+            mu = 1 + torch.log(torch.tensor(height * width / 1024)) / 2
+            expected = torch.sigmoid(torch.tensor([1., 0., -1.]) + mu)
+            torch.testing.assert_close(times / 1000, expected)
+            mixed = scheduler.add_noise(clean, torch.ones_like(clean), times[1:2])
+            torch.testing.assert_close(mixed, torch.ones_like(clean) * expected[1])
+
+    def test_adamw_epsilon_override_and_default(self):
+        from toolkit.optimizer import get_optimizer
+
+        p = torch.nn.Parameter(torch.ones(1))
+        settings = {"eps": 1e-15, "betas": [0.9, 0.95], "weight_decay": 0}
+        optimizer = get_optimizer([p], "adamw", 1e-5, settings)
+        self.assertEqual(optimizer.defaults["eps"], 1e-15)
+        self.assertEqual(get_optimizer([p], "adamw").defaults["eps"], 1e-6)
+        p.sum().backward()
+        optimizer.step()
+        self.assertLess(p.item(), 1)
+
+    def test_live_and_cached_unconditional_examples(self):
+        from toolkit.config_modules import DatasetConfig
+        from toolkit.dataloader_mixins import CaptionProcessingDTOMixin, TextEmbeddingFileItemDTOMixin
+
+        class Item(CaptionProcessingDTOMixin, TextEmbeddingFileItemDTOMixin, SimpleNamespace):
+            is_reg = False
+
+        config = DatasetConfig(trigger_word="subject", caption_dropout_rate=1, unconditional_dropout=True)
+        item = Item(dataset_config=config)
+        item.raw_caption = "portrait"
+        self.assertEqual(item.get_caption(), "")
+        self.assertTrue(item.drop_conditioning)
+        config.caption_dropout_rate = 0
+        self.assertIn("subject", item.get_caption())
+        self.assertFalse(item.drop_conditioning)
+
+        config.cache_text_embeddings = True
+        config.caption_dropout_rate = 1
+        item.is_text_embedding_cached = True
+        item._text_embedding_path = "normal"
+        item._blank_text_embedding_path = "blank"
+        self.assertEqual(item.get_dropout_caption(), "")
+        with patch("toolkit.dataloader_mixins.PromptEmbeds.load") as load:
+            item.load_prompt_embedding()
+            load.assert_called_once_with("blank")
+        self.assertTrue(item.drop_conditioning)
+        config.unconditional_dropout = False
+        self.assertIn("subject", item.get_dropout_caption())
+        self.assertFalse(item.drop_conditioning)
+
+    def test_reference_dropout_per_item(self):
+        model = Ideogram46Model.__new__(Ideogram46Model)
+        model.device_torch = torch.device("cpu")
+        model.torch_dtype = torch.float32
+        model.model = SimpleNamespace(device=torch.device("cuda"))
+        model.vae_scale_factor, model.patch_size = 8, 2
+        refs = [[1, 2], [3], [4]]
+        batch = SimpleNamespace(
+            file_items=[SimpleNamespace(drop_conditioning=drop) for drop in [True, False, False]],
+            control_tensor_list=refs,
+        )
+        embeds = SimpleNamespace(text_embeds=[torch.ones(2, 8)] * 3)
+        with patch.object(model, "encode_reference_images", return_value=(None, None)) as encode, \
+                patch("ideogram4.ideogram46.predict_velocity"):
+            model.get_noise_prediction(torch.zeros(3, 128, 2, 2), torch.ones(3), embeds, batch=batch)
+        encode.assert_called_once_with([[], [3], [4]], 32 * 32)
+        self.assertEqual(refs[0], [1, 2])

@@ -89,8 +89,9 @@ export interface NetworkConfig {
   type: string;
   linear: number;
   linear_alpha: number;
-  conv: number;
-  conv_alpha: number;
+  rank?: number;
+  conv?: number;
+  conv_alpha?: number;
   lokr_full_rank: boolean;
   lokr_factor: number;
   network_kwargs: {
@@ -116,6 +117,7 @@ export interface DatasetConfig {
   default_caption: string;
   caption_ext: string;
   caption_dropout_rate: number;
+  unconditional_dropout?: boolean;
   shuffle_tokens?: boolean;
   is_reg: boolean;
   network_weight: number;
@@ -161,6 +163,13 @@ export interface TrainConfig {
   bypass_guidance_embedding?: boolean;
   steps: number;
   gradient_accumulation: number;
+  gradient_accumulation_steps?: number;
+  merge_network_on_save?: boolean;
+  linear_timesteps?: boolean;
+  linear_timesteps2?: boolean;
+  unet_lr?: number;
+  lr_scheduler?: string;
+  lr_scheduler_params?: Record<string, unknown>;
   train_unet: boolean;
   train_text_encoder: boolean;
   gradient_checkpointing: boolean;
@@ -174,6 +183,8 @@ export interface TrainConfig {
   unload_text_encoder: boolean;
   cache_text_embeddings: boolean;
   optimizer_params: {
+    betas?: [number, number];
+    eps?: number;
     weight_decay: number;
   };
   skip_first_sample: boolean;
@@ -278,6 +289,7 @@ export interface SliderConfig {
 
 export interface ProcessConfig {
   type: string;
+  training_seed?: number;
   sqlite_db_path?: string;
   training_folder: string;
   performance_log_every: number;

@@ -1051,7 +1051,9 @@ class BaseSDTrainProcess(BaseTrainProcess):
                 is_reg_list = batch.get_is_reg_list()
                 # already falls back to the global trigger word when the dataset has none
                 trigger_list = [
-                    (file_item.trigger_word, file_item.add_trigger_if_missing) for file_item in batch.file_items
+                    (None, False) if file_item.drop_conditioning
+                    else (file_item.trigger_word, file_item.add_trigger_if_missing)
+                    for file_item in batch.file_items
                 ]
 
                 is_any_reg = any([is_reg for is_reg in is_reg_list])

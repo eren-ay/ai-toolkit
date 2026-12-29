@@ -1,6 +1,8 @@
 import { GroupedSelectOption, JobConfig, SelectOption } from '@/types';
 import { ModelArch } from './options';
 import { objectCopy } from '@/utils/basic';
+import { hasPresetOptimizer, ideogramNF4 } from './ideogramPresets';
+import { defaultJobConfig } from './jobConfig';
 
 const expandDatasetDefaults = (
   defaults: { [key: string]: any },
@@ -64,6 +66,26 @@ export const handleModelArchChange = (
   let currentDefaults = expandDatasetDefaults(currentArch.defaults || {}, numDatasets);
   let newDefaults = expandDatasetDefaults(newArch?.defaults || {}, numDatasets);
 
+  // Do not carry hidden Ideogram filters, AdamW settings or a 48-pass
+  // update into a different architecture. Its own defaults apply last.
+  if (currentArchName === ideogramNF4) {
+    const { train, network } = jobConfig.config.process[0];
+    const defaults = defaultJobConfig.config.process[0];
+    if (hasPresetOptimizer(train)) {
+      setJobConfig(defaults.train.optimizer_params, 'config.process[0].train.optimizer_params');
+    }
+    if (network?.network_kwargs?.ignore_if_contains?.includes('adaln_modulation')) {
+      const filters = network.network_kwargs.ignore_if_contains.filter(name => name !== 'adaln_modulation');
+      setJobConfig(filters, 'config.process[0].network.network_kwargs.ignore_if_contains');
+      if (jobConfig.config.process[0].training_seed === 0) setJobConfig(undefined, 'config.process[0].training_seed');
+      if (train.gradient_accumulation === 48) setJobConfig(1, 'config.process[0].train.gradient_accumulation');
+      if (network.linear === 256) {
+        setJobConfig(defaults.network?.linear, 'config.process[0].network.linear');
+        setJobConfig(defaults.network?.linear_alpha, 'config.process[0].network.linear_alpha');
+      }
+    }
+  }
+
   // set new model
   setJobConfig(newArchName, 'config.process[0].model.arch');
 
@@ -76,6 +98,7 @@ export const handleModelArchChange = (
   const datasets = jobConfig.config.process[0].datasets.map(dataset => {
     const newDataset = objectCopy(dataset);
     newDataset.controls = controls;
+    if (currentArchName === ideogramNF4) delete newDataset.unconditional_dropout;
     if (hasMultiControlPaths) {
       // make sure the config has the multi control paths
       newDataset.control_path_1 = newDataset.control_path_1 || null;

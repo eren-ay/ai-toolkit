@@ -108,3 +108,46 @@ class IdeogramNF4Test(unittest.TestCase):
         del state["input_proj.bias"]
         with self.assertRaisesRegex(ValueError, "input_proj.bias"):
             load_nf4_transformer(state, torch.bfloat16)
+
+    def test_rank_256_lora_update_preserves_packed_base(self):
+        from extensions_built_in.diffusion_models.ideogram4.ideogram46 import Ideogram46Model
+        from extensions_built_in.diffusion_models.ideogram4.src.nf4 import load_nf4_transformer
+        from toolkit.config_modules import ModelConfig, NetworkConfig
+        from toolkit.lora_special import LoRASpecialNetwork
+        from toolkit.optimizer import get_optimizer
+        from types import SimpleNamespace
+
+        base = ModelConfig(arch="ideogram4.6:nf4", name_or_path="local", model_kwargs={"local_nf4": True})
+        holder = Ideogram46Model("cuda", base, dtype="bf16")
+        model = load_nf4_transformer(self.state, torch.bfloat16)
+        holder._rebuild_rope(model)
+        model.to("cuda", dtype=torch.bfloat16)
+        model.enable_gradient_checkpointing()
+        holder.model = model
+        network = LoRASpecialNetwork(
+            text_encoder=None, unet=model, lora_dim=256, alpha=256,
+            train_unet=True, train_text_encoder=False, transformer_only=True,
+            network_config=NetworkConfig(linear=256, linear_alpha=256),
+            is_transformer=True, target_lin_modules=holder.target_lora_modules,
+            base_model=holder, ignore_if_contains=["adaln_modulation"],
+        )
+        network.force_to(holder.device_torch, dtype=torch.float32)
+        holder.network = network
+        network._update_torch_multiplier()
+        network.apply_to(None, model, False, True)
+        network.is_active = True
+        self.assertEqual(len(network.unet_loras), 5)  # fused QKV, output, W1/W2/W3
+        params = list(network.parameters())
+        self.assertTrue(all(p.dtype == torch.float32 for p in params))
+        optimizer = get_optimizer(params, "adamw", 1e-5, {"eps": 1e-15, "betas": [0.9, 0.95], "weight_decay": 0})
+        before = [p.detach().clone() for p in params]
+        packed = model.layers[0].attention.qkv.weight.detach().clone()
+        embeds = SimpleNamespace(text_embeds=[torch.randn(3, 256, device="cuda", dtype=torch.bfloat16)])
+        x = torch.randn(1, 128, 2, 2, device="cuda", dtype=torch.bfloat16)
+        pred = holder.get_noise_prediction(x, torch.tensor([500.]), embeds)
+        pred.float().square().mean().backward()
+        self.assertTrue(all(p.grad is not None and torch.isfinite(p.grad).all() for p in params))
+        optimizer.step()
+        self.assertTrue(any(not torch.equal(a, b) for a, b in zip(params, before)))
+        self.assertTrue(torch.equal(model.layers[0].attention.qkv.weight, packed))
+        self.assertFalse(any(p.requires_grad for p in model.parameters()))
