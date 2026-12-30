@@ -1,0 +1,145 @@
+"""Use the local Muse service with Qwen's official edit rewriter instructions."""
+
+import base64
+import io
+import json
+import math
+import os
+import re
+import subprocess
+from pathlib import Path
+from urllib.request import ProxyHandler, Request, build_opener
+
+from fastapi import HTTPException
+from PIL import Image
+
+from scripts.ideogram_pair_editor import muse_server as server
+
+DEFAULT_PROMPT = (
+    Path(__file__).resolve().parents[3]
+    / "vllm/qwen-image-2.1/upstream/prompt_rewrite/prompts/system_prompt_edit.txt"
+)
+TAG = re.compile(r"<image(\d+)>", re.I)
+SLOT = re.compile(r"(?<![\w@])(?:@(?:image[ \t]*)?|(?:image|picture)[ \t]+)(\d+)(?!\w)", re.I)
+TARGET = re.compile(
+    r"\b(?:target|ground[ -]truth|last|final|private|hidden)\s+"
+    r"(?:image|photo(?:graph)?|picture|reference)\b", re.I
+)
+
+
+def validate_tags(text, count):
+    for number in TAG.findall(text):
+        if not 1 <= int(number) <= count:
+            raise ValueError(f"Image {number} is unavailable. Check your references.")
+
+
+def instruction_for(count, prompt, training):
+    limit = server.MAX_IMAGES - int(training)
+    if not 1 <= count <= limit:
+        raise ValueError(f"Muse needs 1–{limit} references for this task. Direct Qwen supports up to 16.")
+    if not training:
+        if not prompt.strip():
+            raise ValueError("Describe the edit first.")
+        text = SLOT.sub(r"<image\1>", prompt.strip())
+        validate_tags(text, count)
+        return text
+
+    refs = [f"<image{i + 1}>" for i in range(count)]
+    labels = " and ".join([", ".join(refs[:-1]), refs[-1]]) if count > 1 else refs[0]
+    ordinal = ("second", "third", "fourth")[count - 1]
+    return (
+        f"Write the edit instruction that would let someone recreate the {ordinal} photograph "
+        f"given only {labels} as references for the same person. Describe the required scene, "
+        "pose, clothing, camera, expression and lighting explicitly. "
+        f"The {ordinal} photograph is a private target for your analysis. "
+        "Do not mention it, refer to its number or ask to copy it. Write in English."
+    )
+
+
+def image_part(image):
+    # Match the official PE-I2I processor's per-photo budget.
+    w, h = image.size
+    scale = math.sqrt(1024**2 / (w * h))
+    if scale < 1:
+        image = image.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS)
+    data = io.BytesIO()
+    image.save(data, format="PNG", compress_level=2)
+    uri = "data:image/png;base64," + base64.b64encode(data.getvalue()).decode("ascii")
+    return {"type": "image_url", "image_url": {"url": uri}}
+
+
+def parse_reply(response, count, training):
+    try:
+        choice = response["choices"][0]
+        if choice["finish_reason"] != "stop":
+            raise ValueError("Muse did not finish. Shorten your request and retry.")
+        content = choice["message"]["content"].strip()
+        if content.startswith("```json") and content.endswith("```"):
+            content = content[7:-3].strip()
+        result = json.loads(content)
+        fields = ("rewritten_prompt", "wh_ratio", "ratio_follow")
+        doc = {key: result[key].strip() for key in fields}
+    except (KeyError, TypeError, IndexError, AttributeError, json.JSONDecodeError) as exc:
+        raise ValueError("Muse returned invalid PE-I2I JSON. Please retry.") from exc
+
+    text, ratio, follow = (doc[key] for key in fields)
+    if not text or bool(ratio) == bool(follow) or (
+        ratio and not re.fullmatch(r"[1-9]\d*:[1-9]\d*", ratio)
+    ) or (follow and not TAG.fullmatch(follow)):
+        raise ValueError("Muse returned an incomplete instruction or invalid ratio. Please retry.")
+    validate_tags(text, count)
+    validate_tags(follow, count)
+    if training:
+        ordinal = ("second", "third", "fourth")[count - 1]
+        mention = re.search(rf"\b{ordinal} (?:image|photo(?:graph)?|picture|reference)\b", text, re.I)
+        if (TARGET.search(text) or mention or "reference target" in text.lower()
+                or any(int(n) > count for n in SLOT.findall(text))):
+            raise ValueError("Muse mentioned the private target. Retry before using this caption.")
+    return doc
+
+
+def rewrite(prompt, images, seed, prepare_gpu, progress, *, target=None):
+    instruction = instruction_for(len(images), prompt, target is not None)
+    path = Path(os.environ.get("QWEN_PE_I2I_PROMPT", DEFAULT_PROMPT))
+    try:
+        system = path.read_text(encoding="utf-8").strip()
+    except OSError as exc:
+        raise ValueError("Set QWEN_PE_I2I_PROMPT to Qwen's system_prompt_edit.txt.") from exc
+    if not system:
+        raise ValueError("Qwen's PE-I2I system prompt is empty.")
+    progress(0.04, desc="Preparing Muse inputs")
+    content = [image_part(image) for image in images]
+    if target is not None:
+        content.append(image_part(target))
+    content.append({"type": "text", "text": instruction})
+    payload = {
+        "model": server.MODEL,
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
+        "seed": seed or 0, "temperature": 1.0, "top_k": 20, "top_p": 0.95,
+        "presence_penalty": 0.0, "max_tokens": 24000,
+        "chat_template_kwargs": {"reasoning_effort": "medium"},
+    }
+
+    def release():
+        progress(0.10, desc="Releasing image models for Muse")
+        prepare_gpu()
+        progress(0.23, desc="Loading Muse on GPU 0 · first start can take a minute")
+
+    try:
+        with server.render_lock():
+            if not server.running():
+                server.start_muse(prepare_gpu=release)
+            else:
+                server.wait_for_muse()
+            if not server.idle():
+                raise ValueError("Muse is busy. Wait for the current request to finish.")
+            progress(0.36, desc="Muse · writing training caption" if target is not None
+                     else "Muse · rewriting the edit with PE-I2I")
+            request = Request(server.MUSE + "/v1/chat/completions", data=json.dumps(payload).encode(),
+                              headers={"Content-Type": "application/json"})
+            with build_opener(ProxyHandler({})).open(request, timeout=600) as response:
+                return parse_reply(json.load(response), len(images), target is not None)
+    except HTTPException as exc:
+        raise ValueError(exc.detail) from exc
+    except (OSError, subprocess.SubprocessError, json.JSONDecodeError) as exc:
+        raise ValueError("Muse request failed. Check the local Muse service and retry.") from exc

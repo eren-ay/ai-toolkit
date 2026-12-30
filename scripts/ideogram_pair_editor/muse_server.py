@@ -115,13 +115,19 @@ def ensure_muse():
     wait_for_muse()
 
 
-def start_muse():
+def start_muse(*, prepare_gpu=None):
+    """Called under render_lock. Image Studio already owns its Gradio queue
+    and must release its models locally instead of waiting on /prepare_pairs.
+    """
     if port_busy():
         raise HTTPException(
             503,
             "Port 8000 is already occupied outside muse15-dflash. Check the local server before starting Muse.",
         )
-    prepare_muse_gpu()
+    if prepare_gpu is None:
+        prepare_muse_gpu()
+    else:
+        prepare_gpu()
     subprocess.run(
         [
             "systemd-run",

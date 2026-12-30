@@ -109,6 +109,52 @@ matches the first upload after a render of up to 2 MP. Manual sizes use a
 for comparisons. The worker saves images and prompt metadata under
 `h3-image/outputs/Qwen21`. Keep local references, results and weights out of Git.
 
+## Muse with the PE-I2I system prompt
+
+After the Qwen patch, install `muse-pe-i2i.patch` in Image Studio. Keep this
+toolkit checkout next to the `vllm` directory. Studio loads the Muse helper
+from this checkout and uses Pair Studio's Muse service, GPU lock and idle
+handoff. Pair Studio on port 8676 must be running to release Muse before
+image generation.
+
+Only the [official Qwen edit system prompt](https://github.com/QwenLM/Qwen-Image-2.1/blob/main/prompt_rewrite/prompts/system_prompt_edit.txt)
+is needed from the Qwen repository. The default location is
+`$STUDIO/../qwen-image-2.1/upstream/prompt_rewrite/prompts/system_prompt_edit.txt`.
+Set `QWEN_PE_I2I_PROMPT` in the Image Studio environment to override the file.
+No PE-I2I model weights are required.
+
+From the toolkit root, with Image Studio idle, run the following once.
+
+```bash
+(
+  set -e
+  patch_file="$PWD/scripts/ideogram_studio/muse-pe-i2i.patch"
+  .venv/bin/python -m unittest scripts.ideogram_studio.test_muse_pe_i2i
+  git -C "$STUDIO" apply --check "$patch_file"
+  git -C "$STUDIO" apply "$patch_file"
+  cd "$STUDIO"
+  PYTHONPATH=src .venv/bin/python -m unittest test_qwen_backend test_refine test_pair_residency
+  systemctl --user restart image-studio
+)
+```
+
+Refresh port 7860 and select **Qwen Image 2.1**.
+
+- **Muse · PE-I2I** rewrites before generation with 1–4 ordered references.
+  Refine has its own switch under **Edit settings**. Direct prompts remain
+  the default and support up to 16 images.
+- **Preview Muse rewrite** returns JSON without an image. **Use as direct
+  prompt** copies the instruction for editing and disables the second rewrite.
+  Auto and manual size controls override the suggested ratio.
+- **Training caption · Muse** takes 1–3 identity references from the gallery
+  and a separate target. Only the captioner receives that target. Review the
+  caption for invented details or mentions of the hidden target before using
+  it. This leaves existing datasets unchanged.
+
+The Gradio endpoints `/muse_pe_i2i` (prompt, gallery, seed) and
+`/muse_training_caption` (gallery, target, seed) return PE-I2I JSON as text.
+Existing `/generate_selected` clients retain direct Qwen behavior.
+
 ## Live tests
 
 With both services running locally and the GPU available, run the following from the AI Toolkit root. Tests use synthetic images, run real inference and remove their generated results. Set `AITK_TEST_LORA` to a local Ideogram LoRA path to include the adapter test. Supply `AI_TOOLKIT_AUTH` if the UI requires it.

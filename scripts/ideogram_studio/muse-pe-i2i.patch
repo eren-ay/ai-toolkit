@@ -1,0 +1,386 @@
+--- a/local_ui.py
++++ b/local_ui.py
+@@ -7,6 +7,7 @@
+ import os
+ import re
+ import subprocess
++import sys
+ import traceback
+ import urllib.error
+ import urllib.request
+@@ -37,6 +38,18 @@
+ import qwen_backend as qwen_image
+ import image_loras
+
++
++def muse_writer():
++    # Optional sibling checkout. Direct generation also works without it.
++    root = str(image_loras.TOOLKIT)
++    if root not in sys.path:
++        sys.path.append(root)
++    try:
++        from scripts.ideogram_studio import muse_pe_i2i
++    except ImportError as error:
++        raise gr.Error("Install the AI Toolkit Muse PE-I2I integration first.") from error
++    return muse_pe_i2i
++
+ WEIGHTS = "ideogram-ai/Ideogram-4.6-dev-nf4"
+ HERETIC = Path("/ssd1/models/Ideogram-4.6-dev-nf4-Heretic")
+ ENCODERS = {"Original": WEIGHTS}
+@@ -46,7 +59,7 @@
+ UI_DIR = Path(__file__).resolve().parent
+ ACTIVE_CHATS: set[str] = set()
+ MENTION = re.compile(r"(?<![\w@])@(?:image[ \t]*)?([0-9]+)(?!\w)", re.IGNORECASE)
+-POSITION = re.compile(r"(?<![\w@])(@(?:image[ \t]*)?|(?:image|picture)[ \t]+)([0-9]+)(?!\w)", re.I)
++POSITION = re.compile(r"(?<![\w@])(@(?:image[ \t]*)?|(?:image|picture)[ \t]+|<image)([0-9]+)(?!\w)", re.I)
+
+
+ def resolve_mentions(text, count):
+@@ -265,7 +278,7 @@
+
+
+ QWEN_SIZE = (
+-    "Direct prompt · Up to 16 references · @1 sets the canvas in Auto mode.\n\n"
++    "Direct · Up to 16 references. Muse · 1–4 references · @1 sets the canvas in Auto mode.\n\n"
+     "Auto works at up to 2 MP and restores @1’s size. Manual sizes use multiples of 32, up to 4 MP."
+ )
+ MODELS = [h3.IDEOGRAM, h3.H3, qwen_image.MODEL]
+@@ -275,7 +288,7 @@
+     """Remember each model's manual size and rewrite preference independently."""
+     use_h3 = model == h3.H3
+     ideogram = model == h3.IDEOGRAM
+-    direct = model == qwen_image.MODEL
++    qwen = model == qwen_image.MODEL
+     previous = saved.get("active", h3.IDEOGRAM)
+     saved = {**saved, previous: (width, height, enhance), "active": model}
+     side = 2048 if use_h3 else 1024
+@@ -285,18 +298,20 @@
+         saved,
+         gr.update(value=w, step=step),
+         gr.update(value=h, step=step),
+-        gr.update(label="Enhance prompt" if use_h3 else "Magic Prompt", value=enabled and not direct,
+-                  visible=not direct, info="Uses the 27B model before generation." if use_h3 else None),
++        gr.update(label="Muse · PE-I2I" if qwen else "Enhance prompt" if use_h3 else "Magic Prompt",
++                  value=enabled, visible=True,
++                  info="Rewrite before generating. Needs 1–4 images. Off uses your prompt directly."
++                  if qwen else "Uses the 27B model before generation." if use_h3 else None),
+         gr.update(visible=ideogram, value=False),
+         gr.update(visible=ideogram and len(ENCODERS) > 1),
+-        QWEN_SIZE if direct else H3_SIZE if use_h3 else IDEOGRAM_SIZE,
+-        gr.update(value=None, language="json" if ideogram else None,
+-                  label="H3 prompt" if use_h3 else "Magic Prompt caption"),
++        QWEN_SIZE if qwen else H3_SIZE if use_h3 else IDEOGRAM_SIZE,
++        gr.update(value=None, language=None if use_h3 else "json", wrap_lines=qwen,
++                  label="Muse · PE-I2I JSON" if qwen else "H3 prompt" if use_h3 else "Magic Prompt caption"),
+         gr.update(label="H3 · Heretic 27B" if use_h3 else "Heretic Qwen3-VL-8B · NF4"),
+         gr.update(visible=not use_h3, value=False, interactive=True),
+         gr.update(label="Write image prompt" if use_h3 else "Magic Prompt (JSON)",
+-                  visible=not direct, value=False),
+-        gr.update(visible=not direct),
++                  visible=not qwen, value=False),
++        gr.update(visible=True, open=qwen, label="Muse output" if qwen else "Expanded caption"),
+     )
+
+
+@@ -435,6 +450,24 @@
+             reference_images=images,
+         )
+
++    def preview_muse(self, prompt, references, seed, progress=gr.Progress(), *, target=None):
++        try:
++            writer = muse_writer()
++            writer.instruction_for(len(references or []), prompt or "", target is not None)
++            images = [read_image(path) for path, _ in references]
++            goal = read_image(target) if target else None
++            self.screen_inputs(prompt, images + ([goal] if goal else []))
++            doc = writer.rewrite(prompt, images, seed, self.prepare_pairs, progress, target=goal)
++            self.screen_inputs(doc["rewritten_prompt"], [])
++            return json.dumps(doc, ensure_ascii=False, indent=2)
++        except (ValueError, RuntimeError) as error:
++            raise gr.Error(str(error)) from error
++
++    def training_caption(self, references, target, seed, progress=gr.Progress()):
++        if not target:
++            raise gr.Error("Upload a training target first.")
++        return self.preview_muse("", references, seed, progress, target=target)
++
+     def generate_ui(self, prompt, references, width, height, seed, magic_prompt, encoder,
+                     transparent, model, auto, first=None, first_scale=1, second=None,
+                     second_scale=1, third=None, third_scale=1, progress=gr.Progress()):
+@@ -443,7 +476,8 @@
+         if auto and references:
+             width = height = None
+         return self.generate(prompt, references, width, height, seed, magic_prompt, encoder,
+-                             transparent, model, progress=progress, loras=loras)
++                             transparent, model, progress=progress, loras=loras,
++                             muse_edit=model == qwen_image.MODEL and magic_prompt)
+
+     def generate_loras(self, prompt, references, width, height, seed, magic_prompt, encoder,
+                        transparent, adapters, progress=gr.Progress()):
+@@ -481,7 +515,7 @@
+         transparent: bool = False,
+         model: str = h3.IDEOGRAM,
+         progress=gr.Progress(),
+-        *, loras=None, snapback=True,
++        *, loras=None, snapback=True, muse_edit=False,
+     ) -> tuple[Image.Image, str | None]:
+         prompt = (prompt or "").strip()
+         if not prompt:
+@@ -508,10 +542,21 @@
+                         width, height = (max(256, round(x / 32) * 32) for x in target)
+                     h3.check_size(width, height)
+                 self.screen_inputs(prompt, images)
+-                self.prepare_comfy(progress)
+                 previews = [white_preview(im) for im in images]
++                doc = None
++                if model == qwen_image.MODEL and muse_edit:
++                    doc = muse_writer().rewrite(prompt, previews, seed, self.prepare_pairs, progress)
++                    prompt = doc["rewritten_prompt"]
++                    self.screen_inputs(prompt, [])
++                    progress(0.45, desc="Releasing Muse for Qwen Image")
++                self.prepare_comfy(progress)
+                 if model == qwen_image.MODEL:
+-                    result, caption = qwen_image.generate(prompt, previews, width, height, seed, progress)
++                    def generation_progress(value, desc):
++                        progress(0.5 + 0.5 * value if doc else value, desc=desc)
++
++                    result, caption = qwen_image.generate(prompt, previews, width, height, seed, generation_progress)
++                    if doc:
++                        caption = json.dumps(doc, ensure_ascii=False, indent=2)
+                 else:
+                     result, caption = h3.generate(prompt, previews, width, height, seed, magic_prompt, progress)
+                 if self.visual_key and moderate_image(result, self.visual_key):
+@@ -799,6 +844,13 @@
+                                 label="Transparent PNG", value=False,
+                                 info="Generate alpha directly with VNCCS RGBA (experimental).",
+                             )
++                        preview_edit = gr.Button("Preview Muse rewrite", visible=False)
++                        with gr.Accordion("Training caption · Muse", visible=False, open=False) as training_panel:
++                            gr.Markdown("Use 1–3 references above and a separate target. Only Muse sees "
++                                        "the target. This uses a fixed caption request, ignoring the prompt box.")
++                            training_target = gr.Image(label="Training target", type="filepath",
++                                                       sources=["upload", "clipboard"], height=190)
++                            draft_caption = gr.Button("Draft training caption")
+                         encoder = gr.Radio(
+                             choices=list(ENCODERS),
+                             value="Heretic" if "Heretic" in ENCODERS else "Original",
+@@ -840,6 +892,10 @@
+                             expanded = gr.Code(
+                                 language="json", label="Magic Prompt caption", interactive=False
+                             )
++                            use_muse = gr.Button("Use as direct prompt", visible=False)
++                            muse_note = gr.Markdown("Use the rewrite to replace your prompt and turn off Muse. "
++                                                    "Your output size settings take priority over suggested ratios.",
++                                                    visible=False)
+
+                 # Existing clients and already-open tabs use a single image at API index 0.
+                 gr.on(
+@@ -1052,6 +1108,37 @@
+                       api_loras, auto_size, api_snapback],
+               outputs=[result, expanded], api_name="generate_edit", concurrency_id="ideogram")
+
++        def show_muse(name):
++            return [gr.update(visible=name == qwen_image.MODEL) for _ in range(4)]
++
++        model.input(show_muse, model, [preview_edit, training_panel, use_muse, muse_note],
++                    queue=False, show_progress="hidden", api_visibility="private")
++        for button, fn, inputs, api in (
++            (preview_edit, runner.preview_muse, [prompt, references, seed], "muse_pe_i2i"),
++            (draft_caption, runner.training_caption, [references, training_target, seed], "muse_training_caption"),
++        ):
++            button.click(fn, inputs, expanded, concurrency_id="ideogram", api_name=api,
++                         show_progress_on=button).success(
++                lambda: gr.update(open=True), None, caption_panel, queue=False, api_visibility="private")
++
++        def use_rewrite(value, gallery):
++            try:
++                text = json.loads(value or "{}")["rewritten_prompt"]
++            except (KeyError, TypeError, ValueError) as error:
++                raise gr.Error("Preview a Muse rewrite or draft a caption first.") from error
++            try:
++                muse_writer().validate_tags(text, len(gallery or []))
++            except ValueError as error:
++                raise gr.Error(str(error)) from error
++            return text, False
++
++        use_muse.click(use_rewrite, [expanded, references], [prompt, magic_prompt],
++                       queue=False, api_visibility="private")
++        # A preview belongs to the original gallery order. Once transferred,
++        # move_gallery renumbers its prompt tags with every reference move.
++        references.change(lambda name: None if name == qwen_image.MODEL else gr.skip(),
++                          model, expanded, queue=False, show_progress="hidden", api_visibility="private")
++
+     # Model operations share a queue while the LoRA is temporarily enabled.
+     ui.queue(default_concurrency_limit=1, api_open=False).launch(
+         server_name="127.0.0.1",
+--- a/refine_ui.py
++++ b/refine_ui.py
+@@ -7,6 +7,7 @@
+
+ import box_edit
+ import h3_backend as h3
++import qwen_backend as qwen_image
+ from refine_history import Board, History, Version
+
+
+@@ -108,7 +109,7 @@
+
+
+ def render(runner, board, message, model, encoder, seed, cache, progress,
+-           *, region=None, dimensions=(None, None)):
++           *, region=None, dimensions=(None, None), muse_edit=False):
+     instruction, refs = edit_request(board, message)
+     box = box_edit.selection(region, board)
+     w, h = dimensions
+@@ -124,6 +125,7 @@
+     result, caption = runner.generate(
+         instruction, refs, w, h, seed, enhance, encoder,
+         board.base.alpha and model == h3.IDEOGRAM, model, progress=progress,
++        muse_edit=muse_edit and model == qwen_image.MODEL,
+     )
+     if box:
+         result = box_edit.composite(source, result, box, size, local)
+@@ -166,6 +168,8 @@
+                                      interactive=False, min_width=94)
+                 status = gr.Markdown(hint, elem_id="refine-progress", container=True, min_height=64)
+                 with gr.Accordion("Edit settings", open=False):
++                    muse_edit = gr.Checkbox(label="Muse · PE-I2I", visible=False, value=False,
++                                            info="Rewrite with the pinned image and up to 3 extra references.")
+                     auto = gr.Checkbox(label="Auto resolution", value=True, elem_id="refine-auto",
+                                        info="Match the pinned image. Box edits always keep its size.")
+                     with gr.Row(visible=False) as manual:
+@@ -264,10 +268,10 @@
+             yield display, updated, draft_update, show_strip(updated) if isinstance(updated, Board) else gr.skip()
+
+     def refine(state, message, selected_model, selected_encoder, selected_seed, area,
+-               match_size, width, height, progress=gr.Progress()):
++               match_size, width, height, use_muse, progress=gr.Progress()):
+         progress(0.01, desc="Preparing references")
+         updated = render(runner, state, message, selected_model, selected_encoder, selected_seed, cache, progress,
+-                         region=area, dimensions=(None, None) if match_size else (width, height))
++                         region=area, muse_edit=use_muse, dimensions=(None, None) if match_size else (width, height))
+         progress(0.98, desc="Saving preview")
+         return view(history.save(updated), reset=True, saved=True)
+
+@@ -291,11 +295,13 @@
+         gr.on(triggers=[ask.click, draft.submit], fn=ask_model, inputs=[board, draft, model],
+               outputs=[chat, board, draft, strip], concurrency_id="ideogram", api_visibility="private",
+               show_progress="minimal", show_progress_on=chat)
+-        edit.click(refine, [board, draft, model, encoder, edit_seed, region, auto, edit_w, edit_h], outputs,
++        edit.click(refine, [board, draft, model, encoder, edit_seed, region, auto, edit_w, edit_h, muse_edit], outputs,
+                    concurrency_id="ideogram", trigger_mode="once", api_visibility="private",
+                    show_progress="full", show_progress_on=status)
+         auto.change(lambda enabled: gr.update(visible=not enabled), auto, manual,
+                     queue=False, show_progress="hidden", api_visibility="private")
++        model.input(lambda name: gr.update(visible=name == qwen_image.MODEL), model, muse_edit,
++                    queue=False, show_progress="hidden", api_visibility="private")
+         ui.load(restore, workspace, [*outputs, edit_seed, tabs], js=WORKSPACE_JS, **options)
+
+     return bind_events
+--- a/test_qwen_backend.py
++++ b/test_qwen_backend.py
+@@ -1,5 +1,6 @@
+ """Offline tests for the Qwen Image 2.1 integration in Image Studio."""
+
++import json
+ import unittest
+ from unittest.mock import Mock, patch
+
+@@ -16,13 +17,16 @@
+         switch = local_ui.switch_model
+         state, *opts = switch(comfy.H3, {}, 1056, 1920, True)
+         state, w, h, enhance, alpha, encoder, *rest = switch(qwen.MODEL, state, 896, 1536, True)
+-        self.assertFalse(any(control["visible"] for control in (enhance, alpha, encoder, rest[-1])))
++        self.assertFalse(any(control["visible"] for control in (alpha, encoder)))
+         self.assertFalse(enhance["value"])
+-        state, w, h, enhance, *_ = switch(comfy.IDEOGRAM, state, 1024, 768, False)
++        self.assertTrue(enhance["visible"] and rest[-1]["visible"])
++        self.assertIn("Muse", enhance["label"])
++        state, w, h, enhance, *_ = switch(comfy.IDEOGRAM, state, 1024, 768, True)
+         self.assertEqual((w["value"], h["value"], enhance["value"]), (1056, 1920, True))
+         state, w, h, enhance, *_ = switch(comfy.H3, state, 1056, 1920, True)
+         self.assertEqual((w["value"], h["value"], enhance["value"]), (896, 1536, True))
+-        _, w, h, *_ = switch(qwen.MODEL, state, 896, 1536, True)
++        _, w, h, enhance, *_ = switch(qwen.MODEL, state, 896, 1536, True)
++        self.assertTrue(enhance["value"])
+         self.assertEqual((w["value"], h["value"]), (1024, 768))
+
+     def test_direct_graph_preserves_order_seed_and_original_text(self):
+@@ -93,3 +97,63 @@
+                 ui.generate("Test", None, 512, 512, 0, False, model=qwen.MODEL)
+             generate.assert_not_called()
+             self.assertIsNotNone(ui.pipeline)
++
++    def test_muse_ui_handoff_and_ref_order(self):
++        ui = local_ui.LocalIdeogram()
++        ui.screen_inputs = Mock()
++        ui.visual_key = None
++        images = [Image.new("RGB", (256, 256), c) for c in ("red", "blue")]
++        order = []
++        doc = {"rewritten_prompt": "Edit <image2> using <image1>", "wh_ratio": "1:1", "ratio_follow": ""}
++
++        def rewrite(prompt, refs, seed, prepare, progress):
++            order.append("rewrite")
++            self.assertEqual((prompt, refs, seed), ("Use image 2", images, 7))
++            return doc
++
++        def generate(prompt, refs, w, h, seed, progress):
++            order.append("generate")
++            self.assertEqual((prompt, refs, w, h, seed), (doc["rewritten_prompt"], images, 512, 640, 7))
++            return images[0], None
++
++        with (patch("local_ui.read_image", side_effect=images),
++              patch("local_ui.muse_writer") as writer,
++              patch.object(ui, "prepare_comfy", side_effect=lambda *_: order.append("handoff")),
++              patch.object(qwen, "generate", side_effect=generate)):
++            writer.return_value.rewrite.side_effect = rewrite
++            _, caption = ui.generate_ui("Use @2", [("a", None), ("b", None)], 512, 640, 7,
++                                        True, "Heretic", False, qwen.MODEL, False, progress=Mock())
++        self.assertEqual(json.loads(caption), doc)
++        self.assertEqual(order, ["rewrite", "handoff", "generate"])
++        self.assertEqual(local_ui.renumber(doc["rewritten_prompt"], {1: 2, 2: 1}),
++                         "Edit <image1> using <image2>")
++
++    def test_failed_rewrite_never_generates(self):
++        ui = local_ui.LocalIdeogram()
++        ui.screen_inputs = Mock()
++        with (patch("local_ui.read_image", return_value=Image.new("RGB", (512, 512))),
++              patch("local_ui.muse_writer") as writer, patch.object(ui, "prepare_comfy") as handoff,
++              patch.object(qwen, "generate") as generate):
++            writer.return_value.rewrite.side_effect = ValueError("invalid caption")
++            with self.assertRaisesRegex(gr.Error, "invalid caption"):
++                ui.generate_ui("Use @1", [("x", None)], 512, 512, 1, True, "Heretic", False,
++                               qwen.MODEL, False, progress=Mock())
++            handoff.assert_not_called()
++            generate.assert_not_called()
++
++    def test_refine_keeps_muse_opt_in_and_saves_caption(self):
++        import tempfile
++        from refine_ui import Board, cached, render
++
++        with tempfile.TemporaryDirectory() as folder:
++            image = Image.new("RGB", (512, 512), "green")
++            board = Board().append(cached(image, folder))
++            runner = Mock()
++            doc = '{"rewritten_prompt": "Make it red."}'
++            runner.generate.return_value = image, doc
++            for model, enabled, expected in ((qwen.MODEL, False, False), (qwen.MODEL, True, True),
++                                             (comfy.H3, True, False)):
++                result = render(runner, board, {"text": "red"}, model, "Heretic", 3, folder,
++                                Mock(), muse_edit=enabled)
++                self.assertEqual(runner.generate.call_args.kwargs["muse_edit"], expected)
++                self.assertEqual(result.versions[-1].caption, doc)
+--- a/IMAGE_STUDIO.md
++++ b/IMAGE_STUDIO.md
+@@ -27,7 +27,10 @@
+
+ ## Using Qwen Image 2.1 · Uncensored FP8
+
+-- **Image** and **Refine** accept direct instructions with up to 16 ordered references. Use @1 for the base image. The app resolves the numbered tags and skips prompt enhancement. The separate Chat tab uses the Heretic Qwen3-VL assistant.
++- **Image** and **Refine** accept direct instructions with up to 16 ordered references. Use @1 for the base image. The app resolves the numbered tags. Prompt enhancement starts off. The separate Chat tab uses the Heretic Qwen3-VL assistant.
++- Check **Muse · PE-I2I** before **Generate** to rewrite a short edit using 1–4 references. In **Refine**, enable it separately under **Edit settings**. The pinned image counts toward the limit. Your chosen resolution wins over the suggested aspect ratio.
++- **Preview Muse rewrite** displays the JSON without generating. **Use as direct prompt** copies the instruction to the editable prompt box and turns off rewriting. Muse stays loaded until generation needs the GPU.
++- For a training example, add 1–3 identity references, open **Training caption · Muse**, upload the target separately, and click **Draft training caption**. Review the instruction and use it as a direct prompt to test the reconstruction. The target is excluded from generation. This action does not save a dataset or train a model.
+ - **Auto resolution** uses a working grid up to 2 MP and restores the first image's original size. Manual dimensions use multiples of 32 up to 4 MP. A substantially different aspect ratio pads the first reference. Additional references share a 4 MP budget with up to 1 MP per picture. Larger inputs can still exhaust VRAM.
+ - The shared ComfyUI server manages GPU memory for Qwen and MiniMax. It loads the UC FP8 transformer, INT8 Qwen3-VL 8B encoder and BF16 VAE. Sampling uses Euler, 40 steps, simple schedule and CFG 1. The service writes results with workflow metadata to [outputs/Qwen21](../h3-image/outputs/Qwen21/).
+ - Select a model first, then click **Generate** to load it. The shared queue releases idle Ideogram or Muse as needed. Switching back to Ideogram or requesting Muse releases the shared worker’s models. Checking the queue protects running jobs.
