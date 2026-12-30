@@ -558,9 +558,23 @@ def export():
     with closing(sqlite3.connect(DB)) as db:
         db.execute("BEGIN")
         splits = dict(db.execute("SELECT * FROM splits"))
-        rows = [r for r in records(db) if r["approved"]]
-    if not rows:
+        approved = [r for r in records(db) if r["approved"]]
+    if not approved:
         raise HTTPException(400, "Approve a pair before exporting.")
+    rows = []
+    for row in approved:
+        target = json.loads(row["variant"])[1]
+        # A cutout caption describes a different result. Do not silently
+        # substitute the scene or alter the saved approval.
+        if (
+            not splits[row["ref"].split("/")[0]]
+            and isinstance(target, dict)
+            and "cutout" in target
+        ):
+            continue
+        rows.append(row)
+    if not rows:
+        raise HTTPException(400, "Training needs an approved pair with a scene target.")
     dest = WORK / "exports"
     dest.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest) as tmp:
@@ -607,7 +621,11 @@ def export():
         ]
         (out / "datasets.json").write_text(json.dumps(datasets, indent=2))
         out.rename(final)
-    return {"path": str(final), "count": len(rows)}
+    return {
+        "path": str(final),
+        "count": len(rows),
+        "skipped": len(approved) - len(rows),
+    }
 
 
 batch = Queue(DB, inventory, file, wake, lock)

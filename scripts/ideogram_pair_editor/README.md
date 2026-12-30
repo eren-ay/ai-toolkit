@@ -21,7 +21,7 @@ Keep the source files in place while reviewing them.
    Use **Pin for all targets** on a selected Reference to keep image 1 fixed
    for the other targets in that folder. Choose targets that vary in pose,
    clothing, camera angle or location. **Unpin reference** restores rotation.
-   Pinning affects new batch plans. Existing approved pairs remain in exports.
+   Pinning affects new batch plans. Existing approvals stay unchanged.
    Press **S** for SAM 3.1. Drag a rectangle around the subject or click inside it.
    Click to include, right-click or Shift-click to exclude. Drag another box to
    start over, or use Undo to return to the earlier box or points. The box guides
@@ -186,12 +186,15 @@ Keep the source files in place while reviewing them.
    protected text stays read-only until the editor next restarts.
 5. In **Export**, choose training or holdout for each character. Keep all
    views of a character on the same side. Exports use only approved records.
+   Training accepts scene and cutout references. It skips pairs with a cutout
+   target, even if approved. To include the scene, approve its own version
+   with the matching caption. Holdouts retain all approved versions.
    Each folder gets matched filenames under `references/` and `targets/`. The
    target's UTF-8 `.txt` contains compact Ideogram image-edit JSON. The export's
    `datasets.json` is a fragment for the training job's datasets list. It excludes
    holdouts. The manifest includes both splits. Exporting never launches training.
-   Cutouts use neutral gray for Muse and RGB training images. Transparent PNGs
-   are also exported in `cutouts/references/` or `cutouts/targets/` for reuse.
+   Cutouts use neutral gray for Muse and RGB training references. Transparent PNGs
+   are also exported in `cutouts/references/` and, for holdouts, `cutouts/targets/`.
    Keep the `subjects/` folder with the database for saved SAM masks.
 
 The editor uses the local [Ideogram instruction caption format](https://github.com/ideogram-oss/ideogram4.6/blob/main/docs/prompting.md#prompting-with-reference-images)

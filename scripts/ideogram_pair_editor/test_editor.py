@@ -1257,10 +1257,36 @@ class ReviewTests(unittest.TestCase):
                 saved = post("/save", json={**record, "approved": True})
                 self.assertEqual(saved.status_code, 200, saved.text)
                 self.assertEqual(post("/save", json=record).status_code, 409)
-            exported = Path(post("/export").json()["path"])
+            result = post("/export").json()
+            self.assertEqual((result["count"], result["skipped"]), (2, 2))
+            exported = Path(result["path"])
+            manifest = json.loads((exported / "manifest.json").read_text())
+            self.assertEqual(
+                {r["variant"] for r in manifest},
+                {rows[0]["variant"], rows[2]["variant"]},
+            )
+            folder = exported / "train/char-4"
+            self.assertFalse((folder / "cutouts/targets").exists())
+            self.assertEqual(len(list((folder / "targets").glob("*.txt"))), 2)
+            for row in manifest:
+                self.assertEqual(pixel(folder / "targets" / (row["id"] + ".png")), navy)
+                idx = 2 if row["variant"] == rows[2]["variant"] else 0
+                self.assertEqual(
+                    pixel(folder / "references" / (row["id"] + ".png")), colors[idx][0]
+                )
+                self.assertIn(
+                    f"version {idx}.",
+                    (folder / "targets" / (row["id"] + ".txt")).read_text(),
+                )
+            # Review and holdout retain all four versions and their own captions.
+            self.assertEqual(post("/split/char-4/1").status_code, 200)
+            held = post("/export").json()
+            self.assertEqual((held["count"], held["skipped"]), (4, 0))
+            exported = Path(held["path"])
+            self.assertEqual(json.loads((exported / "datasets.json").read_text()), [])
             manifest = json.loads((exported / "manifest.json").read_text())
             self.assertEqual(len(manifest), 4)
-            folder = exported / "train/char-4"
+            folder = exported / "holdout/char-4"
             for row in manifest:
                 idx = next(
                     i for i, r in enumerate(rows) if row["variant"] == r["variant"]
@@ -1276,6 +1302,13 @@ class ReviewTests(unittest.TestCase):
                     f"version {idx}.",
                     (folder / "targets" / (stem + ".txt")).read_text(),
                 )
+            self.assertEqual(post("/split/char-4/0").status_code, 200)
+            item = get("/state").json()["choices"][b]
+            item["subjects"]["target"].update(both=False, enabled=True)
+            self.assertEqual(post("/selection", json=item).status_code, 200)
+            rejected = post("/export")
+            self.assertEqual(rejected.status_code, 400)
+            self.assertIn("scene target", rejected.json()["detail"])
             # Selecting a single version hides other records, restoring Both recovers them.
             item = get("/state").json()["choices"][b]
             item["subjects"]["target"].update(both=False, enabled=False)

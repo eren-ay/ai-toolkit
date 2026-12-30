@@ -139,6 +139,8 @@ let data,
   busy = false,
   timer;
 const approved = () => data.pairs.filter((p) => p.approved);
+const heldOut = (pair) => !!data.splits[pair.ref.split('/')[0]];
+const skipTraining = (pair) => !heldOut(pair) && viewCode(pair).endsWith('-cutout');
 const files = () => data.images[group];
 const byGroup = (d) => data.pairs.filter((p) => p.ref.startsWith(d + '/'));
 function toast(s) {
@@ -793,7 +795,9 @@ async function save(approve) {
   $('saved').textContent = 'Saved pairs · ' + byGroup(group).length;
   drawForm();
   setDest(dest);
-  toast(approve ? 'Pair approved for export' : 'Draft saved locally');
+  if (!approve) toast('Draft saved locally');
+  else if (skipTraining(result)) toast('Approved for review. Training skips cutout targets.');
+  else toast('Pair approved for export');
 }
 $('save').onclick = tryRun(() => save(false));
 $('approve').onclick = tryRun(() => save(true));
@@ -888,7 +892,7 @@ $('review').onclick = () => {
   panel.append(
     el(
       'p',
-      'Only approved pairs are copied. Hold out an entire character to test a new identity. Split changes save immediately.',
+      'Training accepts original or cutout references and requires a scene target. Holdouts include all approved versions. Split changes save immediately.',
       'muted',
     ),
   );
@@ -923,31 +927,28 @@ $('review').onclick = () => {
   const report = el('p', null, 'muted'),
     out = el('div');
   function summary() {
-    const n = approved().filter((r) => data.splits[r.ref.split('/')[0]]).length;
-    report.textContent =
-      approved().length -
-      n +
-      ' training · ' +
-      n +
-      ' held out. The single rendered folder cannot cover both splits.';
+    const pairs = approved();
+    const holdouts = pairs.filter(heldOut).length;
+    const skipped = pairs.filter(skipTraining).length;
+    report.textContent = `${pairs.length - holdouts - skipped} training · ${holdouts} held out · ${skipped} cutout targets skipped`;
+    exp.disabled = pairs.length === skipped;
   }
-  summary();
   const exp = button(
     'Export approved pairs',
     async () => {
       exp.disabled = true;
       try {
         const r = await api('/export', {});
-        out.replaceChildren(el('code', r.count + ' pairs saved to ' + r.path));
+        out.replaceChildren(el('code', `${r.count} pairs saved to ${r.path} · ${r.skipped} skipped`));
       } catch (e) {
         out.textContent = e.message;
       } finally {
-        exp.disabled = false;
+        summary();
       }
     },
     'primary',
   );
-  exp.disabled = !approved().length;
+  summary();
   panel.append(report, exp, out);
 };
 $('engine').onclick = () => {
