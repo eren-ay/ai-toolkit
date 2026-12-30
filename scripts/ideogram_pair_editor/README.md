@@ -233,9 +233,9 @@ unusual lighting by eye. These measurements do not change saved selections.
 Pair Studio shares the user service `muse15-dflash` on GPU 0. It serves Muse
 Glimmer 1.5 30B NVFP4 and DFlash-2 via vLLM at `http://127.0.0.1:8000/v1`
 as `muse`. The launcher calls `/ssd1/projects/vllm/serve_muse15_nightly.sh`
-with a 1.25 GiB KV cache and 1024 prefill tokens per batch to make room for
-Magic Prompt. The 32,768-token limit is per request, with shared cache space
-across active requests. Use at most four images per request.
+with a 4 GiB KV cache and 1024 prefill tokens per batch. The 131,072-token
+limit includes input and output for one request. Active requests share the
+cache. Use at most four images per request. Magic Prompt also uses GPU 0.
 
 Pair Studio sends medium reasoning, temperature 1.0, top_p 0.95, top_k 64
 and seed 17. It supplies the JSON schema to both the API and the model's
