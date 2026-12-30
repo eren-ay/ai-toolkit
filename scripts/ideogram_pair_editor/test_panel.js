@@ -2,6 +2,22 @@
 // Only pass a selected view after an explicit import. The renderer never edits Pair Studio.
 (() => {
   const origin = 'http://127.0.0.1:8678';
+  if (location.pathname === '/generation') {
+    const frame = document.querySelector('iframe');
+    const notice = document.getElementById('renderStatus');
+    const timeout = setTimeout(() => {
+      notice.textContent = 'Cannot reach the local renderer on port 8678. Check the service and reload.';
+    }, 8000);
+    window.addEventListener('message', (event) => {
+      if (event.origin === origin && event.source === frame.contentWindow && event.data?.type === 'test-ready') {
+        clearTimeout(timeout);
+        notice.hidden = true;
+      }
+    });
+    const compare = new URLSearchParams(location.search).has('compare');
+    frame.src = origin + '/?panel=1' + (compare ? '&compare=1' : '');
+    return;
+  }
   const review = location.pathname === '/editor';
   const auto = new URLSearchParams(location.search).get('test');
   const panel = document.createElement('dialog');

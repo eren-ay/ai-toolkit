@@ -66,6 +66,25 @@ class ReviewTests(unittest.TestCase):
             ),
         )
 
+    def test_generation_step(self):
+        for route in ("/", "/descriptions", "/editor", "/generation"):
+            with self.subTest(route=route):
+                response = self.client.get(route)
+                self.assertEqual(response.status_code, 200)
+                self.assertLess(
+                    response.text.index("<b>4</b>Review"),
+                    response.text.index('href="/generation"'),
+                )
+        page = self.client.get("/generation?compare=1")
+        self.assertIn('aria-current="page"><b>5</b>Generation', page.text)
+        self.assertIn(
+            "frame-src http://127.0.0.1:8678",
+            page.headers["content-security-policy"],
+        )
+        self.assertNotIn(
+            "frame-src", self.client.get("/").headers["content-security-policy"]
+        )
+
     def test_truncated_muse_pass(self):
         import muse
 

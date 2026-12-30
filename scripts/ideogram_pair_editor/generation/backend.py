@@ -13,7 +13,7 @@ from PIL import Image
 P = Path(os.environ["PAIR_TEST_WORK"]).resolve()
 R = P.parent
 E = R.parents[1] / "eval"
-MODELS = json.loads((R / "models.json").read_text())
+MODELS = {**json.loads((R / "models.json").read_text()), "base": None}
 CASES = {c["id"]: c for c in json.loads((R / "scenes.json").read_text())}
 
 
@@ -31,7 +31,7 @@ def description(c):
 def recipe(data):
     m = data["model"]
     if m not in MODELS:
-        raise ValueError("Choose V1, V4 or V5.")
+        raise ValueError("Choose Base, V1, V4 or V5.")
     if data["case"] not in CASES:
         raise ValueError("Choose a reference set.")
     c = CASES[data["case"]].copy()
@@ -150,6 +150,9 @@ def execute(job, m, c, update):
                 job,
             )
             meta = json.loads((job / "hi_detail" / m / "custom.json").read_text())
+            expected_adapter = render.checksum(path[m]) if path[m] is not None else None
+            if meta["spec"]["model"] != expected_adapter:
+                raise RuntimeError("Refinement used a different model.")
             for stage in ["hi", "hi_detail"]:
                 f = job / stage / m / "custom.png"
                 with Image.open(f) as im:

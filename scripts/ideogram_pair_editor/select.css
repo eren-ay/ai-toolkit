@@ -1534,8 +1534,8 @@ details img {
   color: #d6c7ff;
 }
 
-/* Leave all four workflow steps accessible at narrow widths. */
-@media (min-width: 701px) and (max-width: 1020px) {
+/* Leave all five workflow steps accessible at narrow widths. */
+@media (min-width: 701px) and (max-width: 1160px) {
   header .steps {gap:6px}
   header .steps a {font-size:12px;gap:5px}
   .editor header {display:flex;justify-content:space-between;flex-wrap:wrap;height:auto;min-height:62px;padding-block:9px}
@@ -1549,4 +1549,25 @@ details img {
   header .steps span {display:none}
   header .steps a {flex-direction:column;font-size:10.5px;gap:3px;padding-block:3px}
   .editor header .steps {justify-content:space-between}
+}
+
+.generation {height:100dvh}
+.generation iframe {width:100%;flex:1;min-height:0;border:0}
+#renderStatus {text-align:center;padding:14px;color:var(--sub)}
+@media (min-width: 821px) and (max-width: 900px) {
+  body:not(.editor) header {grid-template-columns:auto 1fr}
+  body:not(.editor) header .sync {display:none}
+  body:not(.editor) header .steps {justify-content:flex-end}
+}
+@media (max-width: 980px) {
+  header .steps span {display:none}
+  header .steps {gap:12px}
+}
+@media (max-width: 700px) {
+  header .steps {gap:4px}
+  header .steps a {text-align:center}
+}
+@media (max-width: 450px) {
+  header .steps a {flex:1;min-width:0;font-size:10px;line-height:1.2}
+  header .steps {align-items:flex-start}
 }

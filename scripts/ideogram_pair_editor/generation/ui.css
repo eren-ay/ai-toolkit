@@ -463,3 +463,52 @@ summary {
     font-size: 11px;
   }
 }
+#compareControls {
+  flex-wrap: wrap;
+  position: sticky;
+  top: -14px;
+  background: #151d25;
+  padding: 8px 0;
+  align-items: center;
+  z-index: 1;
+}
+#compareControls select {
+  flex: 1 1 135px;
+  min-width: 0;
+}
+#compareBefore {
+  margin-left: auto;
+}
+#grid.focused {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#grid article {
+  display: flex;
+  flex-direction: column;
+}
+#grid strong {
+  min-height: 2.9em;
+}
+#grid article button {
+  margin-top: auto;
+}
+#comparison .heading {
+  justify-content: space-between;
+  align-items: center;
+}
+#comparison h2 {
+  margin: 0;
+  font-size: 18px;
+}
+@media (max-width: 560px) {
+  #compareControls select {
+    max-width: none;
+    flex-basis: 45%;
+  }
+  #compareFace {
+    min-width: 32%;
+  }
+  #comparison h2 {
+    font-size: 15px;
+  }
+}

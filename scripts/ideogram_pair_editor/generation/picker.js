@@ -28,7 +28,8 @@ function tile(key, title, action, badge) {
 }
 function refs() {
   const match = Object.keys(setup.presets).find((k) => setup.presets[k].refs.join() === selected.join());
-  $('set').value = match || 'custom';
+  $('set').querySelector('[value="current"]').textContent = 'Custom · ' + selected.map(labelFor).join(' + ');
+  $('set').value = match || 'current';
   if (match) exampleKey = match;
   $('refs').replaceChildren(
     ...[0, 1, 2].map((i) => {
@@ -42,8 +43,8 @@ function refs() {
     }),
   );
 }
-function openPicker(i) {
-  draft = selected.slice();
+function openPicker(i, initial = selected) {
+  draft = initial.slice();
   slot = Math.min(i, draft.length, 2);
   $('feedback').textContent = '';
   drawPicker();

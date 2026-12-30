@@ -25,8 +25,9 @@
       <section id="inputs">
         <div class="row">
           <label
-            >LoRA<select id="model">
+            >Model<select id="model">
               <option value="v1_100">V1 · 100</option>
+              <option value="base">Base · no LoRA</option>
               <option value="v4_160">V4 · 160</option>
               <option value="v5_160">V5 · 160</option>
             </select></label
@@ -37,12 +38,13 @@
           <label for="set">Reference photos</label
           ><button class="accent" id="edit" disabled>Choose / upload</button>
         </div>
-        <select aria-label="Reference presets" id="set">
-          <option value="custom" disabled>Custom selection</option>
-          <option value="garden_r3">005 + 008 + 026 · Greenhouse</option>
-          <option value="garden_r2">005 + 008 · Greenhouse</option>
-          <option value="crossing_full_r3">004 + 023 + 026 · Crossing</option>
-          <option value="crossing_full_r2">004 + 023 · Crossing</option>
+        <select aria-label="Reference presets" id="set" disabled>
+          <option value="current" hidden></option>
+          <option value="custom">Custom selection…</option>
+          <option value="garden_r3">005 + 008 + 026</option>
+          <option value="garden_r2">005 + 008</option>
+          <option value="crossing_full_r3">004 + 023 + 026</option>
+          <option value="crossing_full_r2">004 + 023</option>
         </select>
         <div id="refs"></div>
         <div class="row">
@@ -86,7 +88,7 @@
       </section>
       <section class="output">
         <div class="row heading">
-          <strong>Results</strong><button id="compare" class="accent">Compare 4 modes</button>
+          <strong>Results</strong><button id="compare" class="accent">Compare Base &amp; V1</button>
         </div>
         <div class="row">
           <label>Saved results<select id="runs"></select></label><button id="reuse">Use settings</button>
@@ -105,9 +107,9 @@
         <p id="used" hidden></p>
       </section>
     </main>
-    <dialog id="comparison" aria-label="V1 prompt comparison">
+    <dialog id="comparison" aria-label="Compare models and prompts">
       <div class="row heading">
-        <h2>V1 · Prompt comparison</h2>
+        <h2 id="compareTitle">Base vs V1 · Step 100</h2>
         <button id="closeCompare">Close</button>
       </div>
       <div class="row" id="compareControls">
@@ -116,8 +118,17 @@
           <option value="crossing">Crossing</option>
           <option value="garden">Greenhouse</option>
         </select>
-        <button id="compareFace" aria-pressed="false">Faces</button
-        ><button id="compareStage" aria-pressed="true">Refined</button>
+        <select id="filterMode" aria-label="Prompt mode">
+          <option value="">All 4 modes</option>
+          <option value="direct">Direct</option>
+          <option value="muse">Muse</option>
+          <option value="magic">Magic Prompt</option>
+          <option value="combined">Muse + Magic Prompt</option>
+        </select>
+        <button id="compareFace" aria-pressed="false">Faces</button>
+        <button id="compareBefore" aria-pressed="false">Before</button>
+        <button id="compareStage" aria-pressed="true">Refined</button>
+        <button id="compareBoth" aria-pressed="false">Both</button>
       </div>
       <p id="match"></p>
       <div id="grid"></div>

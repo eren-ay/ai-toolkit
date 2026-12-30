@@ -206,7 +206,7 @@ class Page(BaseHTTPRequestHandler):
                 if handle:
                     handle.close()
                 else:
-                    s.update(busy=True, status="V1 comparison running…")
+                    s.update(busy=True, status="Model comparison running…")
             return self.send(dict(**s, results=records(), muse=running()))
         if p.startswith("/ref/"):
             try:

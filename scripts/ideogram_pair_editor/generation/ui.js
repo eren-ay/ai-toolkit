@@ -21,7 +21,7 @@ let draftFor = '',
   original = '',
   priorEdit = false,
   closeup = false,
-  refined = true;
+  stageChoice = 'compareStage';
 const current = () => rows.find((x) => x.id === $('runs').value);
 const preset = () => setup.presets[exampleKey];
 const pretty = (doc) => JSON.stringify(doc, null, 2);
@@ -33,7 +33,9 @@ const settings = () => ({
   seed: $('seed').valueAsNumber,
   prompt: $('prompt').value.trim(),
 });
-const fingerprint = () => JSON.stringify(settings());
+// Captions are model-independent. Switching adapters must preserve exact edits.
+const fingerprint = () => JSON.stringify({ ...settings(), model: undefined });
+const modelName = (model) => (model === 'base' ? 'Base' : model.split('_')[0].toUpperCase());
 function problem(text = '') {
   $('problem').textContent = text;
   $('problem').hidden = !text;
@@ -61,6 +63,7 @@ function sync() {
   $('reuse').disabled = pending || !current();
 }
 function install(doc, edited = false) {
+  validated = '';
   original = pretty(doc);
   priorEdit = edited;
   $('caption').value = original;
@@ -122,7 +125,7 @@ async function refresh() {
       ...rows.map(
         (r) =>
           new Option(
-            r.model.slice(0, 2).toUpperCase() +
+            modelName(r.model) +
               ' · ' +
               labels[r.mode] +
               ' · ' +
@@ -214,6 +217,12 @@ for (const id of ['prompt', 'seed', 'model', 'method', 'pause', 'caption'])
     sync();
   };
 $('set').onchange = () => {
+  if ($('set').value === 'custom') {
+    // Only commit changes on Apply. Cancel and Escape keep the active set.
+    refs();
+    openPicker(0, []);
+    return;
+  }
   exampleKey = $('set').value;
   selected = preset().refs.slice();
   refs();
@@ -246,96 +255,133 @@ $('load').onclick = () => {
   $('used').hidden = !$('used').hidden;
   $('load').textContent = $('used').hidden ? 'View prompt' : 'Hide prompt';
 };
-// A scene label alone is insufficient. Keep seed, prompt and ordered inputs fixed.
+// History is newest first. Only pair results with the same ordered references,
+// brief, seed, mode and final JSON. Keep older matches when a user edits a draft.
 function matchingGroups() {
   const groups = new Map();
   for (const row of rows) {
-    if (row.model !== 'v1_100') continue;
+    if (!['base', 'v1_100'].includes(row.model) || !Object.hasOwn(labels, row.mode)) continue;
     const key = JSON.stringify([row.scene, row.seed, row.prompt, row.refs]);
     if (!groups.has(key)) groups.set(key, new Map());
     const group = groups.get(key);
-    if (!group.has(row.mode)) group.set(row.mode, row); // newest result for each mode
+    const caption = JSON.stringify([row.mode, row.caption]);
+    if (!group.has(caption)) group.set(caption, {});
+    const pair = group.get(caption);
+    pair[row.model] ??= row;
   }
-  return [...groups.values()].map((group) => [...group.values()]).filter((group) => group.length === 4);
+  const sets = [];
+  for (const group of groups.values()) {
+    const pairs = [...group.values()];
+    const matched = pairs.filter((p) => p.base && p.v1_100);
+    const first = pairs[0].base || pairs[0].v1_100;
+    // Retain standalone four-mode comparisons from earlier sessions.
+    const models = matched.length
+      ? ['base', 'v1_100']
+      : ['v1_100', 'base']
+          .filter((m) => Object.keys(labels).every((mode) => pairs.some((p) => p[m]?.mode === mode)))
+          .slice(0, 1);
+    if (!models.length) continue;
+    const cards = [];
+    for (const mode of Object.keys(labels)) {
+      const pair = (matched.length ? matched : pairs).find((p) => p[models[0]]?.mode === mode);
+      if (pair) cards.push(...models.map((m) => pair[m]));
+    }
+    sets.push({ first, cards, models });
+  }
+  return sets;
 }
 function compare() {
   const groups = matchingGroups();
   const select = $('scene');
   const previous = select.value;
   select.querySelectorAll('[data-custom]').forEach((el) => el.remove());
-  for (const group of groups) {
-    const first = group[0];
+  for (const { first } of groups) {
     if (first.scene) continue;
     const option = new Option('My test · ' + first.seed + ' · ' + first.prompt.slice(0, 32), first.id);
     option.dataset.custom = 'true';
     select.add(option);
   }
   if ([...select.options].some((o) => o.value === previous)) select.value = previous;
-  const group = groups.find((g) => (g[0].scene || g[0].id) === select.value) || [];
+  const group = groups.find(({ first }) => (first.scene || first.id) === select.value);
   $('grid').replaceChildren();
   $('brief').textContent = '';
   $('compareFace').setAttribute('aria-pressed', String(closeup));
-  $('compareStage').setAttribute('aria-pressed', String(refined));
-  $('compareStage').textContent = refined ? 'Refined' : 'Before';
-  if (group.length !== 4) {
-    $('match').textContent = 'The full set is not available yet.';
+  for (const id of ['compareBefore', 'compareStage', 'compareBoth'])
+    $(id).setAttribute('aria-pressed', String(stageChoice === id));
+  const filter = $('filterMode').value;
+  const visible = group?.cards.filter((r) => !filter || r.mode === filter);
+  if (!visible?.length) {
+    $('match').textContent = 'No matching results for this selection yet.';
     return;
   }
-  const first = group[0];
+  const { first, models } = group;
+  $('compareTitle').textContent =
+    models.length === 2 ? 'Base vs V1 · Step 100' : modelName(models[0]) + ' · Prompt comparison';
+  const both = stageChoice === 'compareBoth';
+  const stages = both ? ['hi', 'hi_detail'] : [stageChoice === 'compareStage' ? 'hi_detail' : 'hi'];
+  $('grid').classList.toggle('focused', visible.length * stages.length <= 2);
   $('match').textContent =
-    'V1 · 100 steps · Seed ' +
+    models.map(modelName).join(' vs ') +
+    ' · Seed ' +
     first.seed +
     ' · References ' +
-    first.refs.join(' + ') +
+    first.refs.map(labelFor).join(' + ') +
     ' · ' +
-    (refined ? 'After refinement' : 'Before refinement');
+    (both ? 'Before and after' : stages[0] === 'hi_detail' ? 'After refinement' : 'Before refinement');
   $('brief').textContent = first.prompt;
   for (const mode of Object.keys(labels)) {
-    const r = group.find((row) => row.mode === mode);
-    const card = document.createElement('article'),
-      title = document.createElement('strong'),
-      im = new Image();
-    title.textContent = labels[mode] + (r.edited ? ' (edited)' : '');
-    const stage = refined ? 'hi_detail' : 'hi';
-    const link = document.createElement('a');
-    link.href = '/image/' + r.id + '/' + stage;
-    link.target = '_blank';
-    link.rel = 'noopener';
-    im.src = link.href + (closeup && r.crop ? '-face' : '');
-    im.alt = labels[mode];
-    link.append(im);
-    const score = document.createElement('p'),
-      values = r.score?.[stage];
-    score.textContent = values
-      ? 'SFace ' + values[0].toFixed(3) + ' · AdaFace ' + values[1].toFixed(3)
-      : 'Unscored';
-    if (refined && !r.applied) score.textContent += ' · Original kept';
-    const use = button('Load settings', 'Load ' + labels[mode], () => {
-      $('runs').value = r.id;
-      face = closeup;
-      after = refined;
-      display();
-      reuse();
-      $('comparison').close();
-    });
-    card.append(title, link, score, use);
-    $('grid').append(card);
+    const pair = visible.filter((r) => r.mode === mode);
+    for (const stage of stages) for (const r of pair) $('grid').append(comparisonCard(r, stage, both));
   }
+}
+function comparisonCard(r, stage, both) {
+  const mode = r.mode;
+  const card = document.createElement('article'),
+    title = document.createElement('strong'),
+    im = new Image();
+  title.textContent = modelName(r.model) + ' · ' + labels[mode] + (r.edited ? ' (edited)' : '');
+  const refined = stage === 'hi_detail';
+  if (both) title.textContent += refined ? ' · Refined' : ' · Before';
+  const link = document.createElement('a');
+  link.href = '/image/' + r.id + '/' + stage;
+  link.target = '_blank';
+  link.rel = 'noopener';
+  im.src = link.href + (closeup && r.crop ? '-face' : '');
+  im.alt = title.textContent;
+  link.append(im);
+  const score = document.createElement('p'),
+    values = r.score?.[stage];
+  score.textContent = values
+    ? 'SFace ' + values[0].toFixed(3) + ' · AdaFace ' + values[1].toFixed(3)
+    : 'Unscored';
+  if (refined && !r.applied) score.textContent += ' · Original kept';
+  const use = button('Load settings', 'Load ' + title.textContent, () => {
+    $('runs').value = r.id;
+    face = closeup;
+    after = refined;
+    display();
+    reuse();
+    $('comparison').close();
+  });
+  card.append(title, link, score, use);
+  return card;
 }
 $('compare').onclick = () => {
   compare();
   $('comparison').showModal();
 };
 $('closeCompare').onclick = () => $('comparison').close();
-$('scene').onchange = compare;
+$('scene').onchange = $('filterMode').onchange = compare;
 $('compareFace').onclick = () => {
   closeup = !closeup;
   compare();
 };
-$('compareStage').onclick = () => {
-  refined = !refined;
-  compare();
-};
+for (const id of ['compareBefore', 'compareStage', 'compareBoth']) {
+  $(id).onclick = () => {
+    stageChoice = id;
+    compare();
+  };
+}
 const parents = ['http://127.0.0.1:8676', 'http://localhost:8676'];
 window.addEventListener('message', async (e) => {
   if (!parents.includes(e.origin) || e.source !== parent || e.data?.type !== 'pair-input') return;
@@ -388,14 +434,14 @@ async function init() {
   example();
   await refresh();
   if (current()?.scene) {
-    const baseline = rows.find((r) => r.scene === 'seaside' && r.mode === 'direct');
+    const baseline = rows.find((r) => r.scene === 'seaside' && r.mode === 'direct' && r.model === 'v1_100');
     if (baseline) {
       $('runs').value = baseline.id;
       display();
     }
   }
   reuse();
-  $('edit').disabled = false;
+  $('set').disabled = $('edit').disabled = false;
   if (self !== parent) parent.postMessage({ type: 'test-ready' }, '*');
   if (opts.has('compare')) $('compare').click();
   setInterval(() => {

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Pair Studio · Generation</title>
+    <link rel="stylesheet" href="/ui.css" />
+    <link rel="stylesheet" href="/select.css" />
+    <script defer src="/test_panel.js"></script>
+  </head>
+  <body class="generation">
+    <header>
+      <div class="brand">
+        <svg viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="2.3">
+          <rect x="3" y="4" width="21" height="24" rx="5" />
+          <rect x="12" y="9" width="21" height="24" rx="5" />
+          <path d="m12 23 6-6 6 6" /></svg
+        >Pair Studio
+      </div>
+      <div class="steps">
+        <a href="/" id="nav1"><b>1</b>Select images</a><span>›</span
+        ><a href="/descriptions"><b>2</b>Descriptions</a><span>›</span
+        ><a href="/#batch" id="nav2"><b>3</b>Generate drafts</a><span>›</span
+        ><a href="/editor"><b>4</b>Review</a><span>›</span
+        ><a href="/generation" class="active" aria-current="page"><b>5</b>Generation</a>
+      </div>
+      <div class="sync">Ideogram 4.6 NF4</div>
+    </header>
+    <div id="renderStatus" role="status">Connecting to the local renderer…</div>
+    <iframe title="Generation"></iframe>
+  </body>
+</html>

@@ -1,15 +1,21 @@
 # Test generation from Pair Studio
 
+Open [Generation](http://127.0.0.1:8676/generation) after **Review**. Choose **Base · no LoRA** for the unadapted Ideogram 4.6 NF4 model or choose a checkpoint such as **V1 · 100**. This setting applies to both the scene and the face pass. Both passes use the same ordered reference photos. The face pass uses identity guidance even with Base. If the face mask or motion check fails, the original is kept.
+
+Select **Custom selection…** in the reference menu to start with empty slots. Choose or upload one to three photos and click **Use photos**. **Cancel** and Escape preserve your current set. To change just one reference, click its thumbnail or **Choose / upload**.
+
 In **Descriptions**, open **Test**. **Use reference** imports the exact selected view as the primary input. The picker lets you add two more, reorder or upload. **Use target** copies scene, clothing, expression, camera, pose and lighting information into the brief. It does not send the target image to the generator. In **Review**, **Use pair** imports the displayed reference and current instruction JSON, including edits. With an empty instruction it uses the matching target description if available. These actions leave approvals, roles and training pairs unchanged.
 
-Select a mode, choose **Build JSON**, edit any field and use **Validate & format**. The server checks the five instruction fields again before rendering. If the inputs change, rebuild the caption. **Use settings** reloads the saved caption and inputs.
+Select a mode, choose **Build JSON**, edit any field and use **Validate & format**. The server checks the five instruction fields again before rendering. Rebuild the caption after changing the prompt, mode, seed or references. Switching only the model preserves edited JSON. **Use settings** reloads the saved caption and inputs.
 
 - Direct keeps the preset instruction or uses a custom brief with identity and photographic style constraints. Unused change lists are empty.
 - Muse sees every ordered reference, the brief and matching original face notes when available.
 - Magic Prompt uses Image Studio's local multi-image chat endpoint with resized previews and the selected seed.
 - Muse + Magic Prompt checks the expansion against the original photos and brief. Allow an idle Muse pause for Magic Prompt. GPU 0 is also shared during rendering. The session waits for Muse to restart.
 
-**Compare 4 modes** shows the saved V1 benchmarks, before or after refinement, with full images or face crops. For a custom set, generate each mode separately using V1 with identical ordered references, prompt and seed. The most recent matching result per mode appears in the scene list once all four are available. Saved benchmark scores compare with eight additional photos. These are descriptive scores on a small sample with training overlap.
+[Compare Base & V1](http://127.0.0.1:8676/generation?compare=1) shows the saved tests side by side. Pick a scene and use **Before**, **Refined**, **Both** and **Faces** to inspect full photos or face crops. Pick one mode to enlarge the pair. **Load settings** copies a result into the editor. Saved benchmark scores compare with eight additional photos. Some overlap training. AdaFace guides refinement, so use SFace as the independent check.
+
+For a custom comparison, generate once with each model. Change only the model between runs. The viewer pairs the latest matching results with the same final caption, prompt mode, brief, seed and ordered references. Both outputs must be saved before the pair appears in the scene list. Single-model sets with all four modes can also be viewed.
 
 ## Local requirements
 
