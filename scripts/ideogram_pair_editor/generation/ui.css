@@ -676,3 +676,117 @@ summary {
 #library .tile {
   cursor: grab;
 }
+
+/* Keep model handoffs visible even when the instruction editor is scrolled. */
+#activity {
+  position: sticky;
+  top: 4px;
+  z-index: 4;
+  background: #142a2b;
+  border: 1px solid #37665e;
+  border-radius: 11px;
+  margin: 0 0 10px;
+  padding: 11px 14px 0;
+  overflow: hidden;
+  box-shadow: 0 5px 14px #04070b66;
+}
+.activityLine {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+}
+#stage {
+  color: #effffb;
+  font-size: 14px;
+}
+#step,
+#elapsed {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--mint);
+}
+#activityNote,
+#step {
+  font-size: 12px;
+  margin-top: 4px;
+}
+#activityNote {
+  color: #bcd5d0;
+}
+#meter {
+  display: block;
+  width: calc(100% + 28px);
+  margin: 9px -14px 0;
+  height: 4px;
+  border: 0;
+  appearance: none;
+  color: var(--mint);
+  background: #294443;
+}
+#meter::-webkit-progress-bar {
+  background: transparent;
+}
+#meter::-webkit-progress-value {
+  background: var(--mint);
+  transition: width 0.25s;
+}
+#meter::-moz-progress-bar {
+  background: var(--mint);
+}
+#meter:indeterminate {
+  background: linear-gradient(90deg, transparent, var(--mint), transparent) 0 0 / 40% 100% no-repeat #294443;
+  animation: sweep 1.7s ease-in-out infinite;
+}
+button[aria-busy='true'] {
+  opacity: 1;
+  cursor: progress;
+}
+.spinner,
+button[aria-busy='true']::before {
+  content: '';
+  display: inline-block;
+  flex: none;
+  height: 13px;
+  width: 13px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: spin 0.85s linear infinite;
+}
+.spinner {
+  color: var(--mint);
+  height: 17px;
+  width: 17px;
+}
+button[aria-busy='true']::before {
+  margin-right: 6px;
+  vertical-align: -2px;
+}
+#status.failed {
+  color: #ffb89d;
+}
+#resultStatus {
+  color: var(--mint);
+  font-size: 12px;
+}
+@keyframes sweep {
+  from {
+    background-position: -70% 0;
+  }
+  to {
+    background-position: 170% 0;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spinner,
+  button[aria-busy='true']::before,
+  #meter:indeterminate {
+    animation: none;
+  }
+}

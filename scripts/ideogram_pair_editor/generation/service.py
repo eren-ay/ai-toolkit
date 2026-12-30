@@ -12,14 +12,16 @@ from urllib.parse import urlsplit
 import studio_prompts as prompts
 from backend import CASES, MODELS, P, description, execute, recipe, running, store
 from gpu import exclusive
+from job_progress import Activity
 
 
 def expand(case, brief):
     with exclusive(progress):
-        progress("Magic Prompt is expanding the scene…")
+        progress("Loading Magic Prompt and expanding the instruction…")
         try:
             return prompts.magic(case, brief)
         finally:
+            progress("Unloading Magic Prompt…")
             with prompts.client() as client:
                 if client.predict(api_name="/prepare_pairs") != "ready":
                     raise RuntimeError("Image Studio could not release the GPU.")
@@ -28,13 +30,8 @@ def expand(case, brief):
 STATIC = Path(__file__).resolve().parent
 HOST = "127.0.0.1:8678"
 token = secrets.token_urlsafe(28)
-lock = threading.Lock()
-state = {"busy": False, "status": "Ready", "id": None}
-
-
-def progress(s):
-    with lock:
-        state["status"] = s
+activity = Activity()
+progress = activity.update
 
 
 def reserve():
@@ -48,22 +45,26 @@ def reserve():
 
 
 def worker(j, m, c, handle, instruction=None):
+    failed = False
+    s = "Generation interrupted."
     try:
         if instruction is not None:
             doc = ask_muse(c, instruction, allow_start=True)
             c["prompt"] = prompts.muse.compact(doc)
         s = execute(j, m, c, progress)
     except Exception as ex:  # noqa: BLE001 - isolate job failures from the local HTTP loop
+        failed = True
         (j / "error.log").write_text(traceback.format_exc())
         s = (
             str(ex)
             if isinstance(ex, (ValueError, RuntimeError))
             else "Generation failed. See the local log for " + j.name + "."
         )
+        if (j / "done.json").is_file():
+            s = "Image saved, but Muse could not restart. Check the local Muse service."
     finally:
+        activity.finish(s, failed=failed)
         handle.close()
-    with lock:
-        state.update(busy=False, status=s)
 
 
 def records():
@@ -114,13 +115,14 @@ def records():
 
 
 def ask_muse(case, brief, allow_start, mode="muse", expansion=None):
-    progress("Muse is reading your instruction and images…")
     if not running():
         if not allow_start:
             raise RuntimeError("Allow GPU access to start Muse.")
         from gpu import restore
 
+        progress("Starting Muse and loading its weights…")
         restore()
+    progress("Muse is writing the prompt from your images…")
     return prompts.draft(mode, case, brief, expansion)
 
 
@@ -134,17 +136,22 @@ def preview(mode, c, d):
         raise RuntimeError("GPU busy. Wait for the current job.")
     with handle:
         try:
-            with lock:
-                state.update(busy=True, status="Preparing prompt…", id=None)
+            activity.start("Preparing prompt…", "draft")
             expansion = None
             if mode in ("magic", "combined"):
                 expansion = expand(c, d["prompt"])
-                if mode == "magic":
-                    return expansion
-            return ask_muse(c, d["prompt"], d.get("pause") is True, mode, expansion)
-        finally:
-            with lock:
-                state.update(busy=False, status="Ready")
+            if mode == "magic":
+                result = expansion
+            else:
+                result = ask_muse(
+                    c, d["prompt"], d.get("pause") is True, mode, expansion
+                )
+        except Exception:
+            activity.finish("Prompt creation failed.", failed=True)
+            raise
+        else:
+            activity.finish("Prompt ready")
+            return result
 
 
 class Page(BaseHTTPRequestHandler):
@@ -207,15 +214,22 @@ class Page(BaseHTTPRequestHandler):
                     },
                 }
             )
-        if p == "/status":
-            with lock:
-                s = dict(state)
+        if p in ("/status", "/progress"):
+            s = activity.snapshot()
+            if s["id"]:
+                s["resultReady"] = (P / "runs" / s["id"] / "done.json").is_file()
             if not s["busy"]:
                 handle = reserve()
                 if handle:
                     handle.close()
                 else:
-                    s.update(busy=True, status="Model comparison running…")
+                    s = {
+                        "busy": True,
+                        "id": None,
+                        "status": "Model comparison running…",
+                    }
+            if p == "/progress":
+                return self.send(s)
             return self.send(dict(**s, results=records(), muse=running()))
         if p.startswith("/photo/"):
             try:
@@ -326,15 +340,15 @@ class Page(BaseHTTPRequestHandler):
                     }
                 )
             )
-            with lock:
-                state.update(id=j.name, busy=True, status="Checking GPU availability…")
+            activity.start(
+                "Checking GPU availability…", "instruct" if auto else "generate", j
+            )
             threading.Thread(
                 target=worker, args=(j, m, c, handle, brief if auto else None)
             ).start()
         except Exception:
+            activity.finish("Could not start.", failed=True)
             handle.close()
-            with lock:
-                state.update(busy=False, status="Could not start.")
             raise
         self.send({"id": j.name}, status=202)
 

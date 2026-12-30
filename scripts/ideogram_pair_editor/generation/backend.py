@@ -137,6 +137,7 @@ def execute(job, m, c, update):
     path = {m: MODELS[m]}
     (job / "models.json").write_text(json.dumps(path))
     (job / "scenes.json").write_text(json.dumps([c], indent=2))
+    update("Checking images and model settings…")
     scene.signature(c, path[m])
     check()
     env = dict(os.environ, PAIR_WORK=str(job / "cache"), R=str(R), E=str(E))
@@ -155,9 +156,7 @@ def execute(job, m, c, update):
         from gpu import exclusive
 
         with exclusive(update):
-            update(
-                f"Rendering {c['width']} × {c['height']} with {len(c['refs'])} input images…"
-            )
+            update("Starting Ideogram 4.6…", child=job)
             run(
                 sys.executable,
                 "-u",
@@ -178,7 +177,8 @@ def execute(job, m, c, update):
                     )
                 )
                 return "Edit complete"
-            update("Checking the face and refining the crop…")
+            (job / "progress.json").unlink(missing_ok=True)
+            update("Starting face refinement…", child=job)
             run(
                 sys.executable,
                 "-u",

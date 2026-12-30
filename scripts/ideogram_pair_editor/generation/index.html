@@ -22,6 +22,18 @@
         >Compare saved tests ↗</a
       >
     </header>
+    <aside id="activity" hidden aria-label="Current operation">
+      <div class="activityLine">
+        <span class="spinner" aria-hidden="true"></span>
+        <strong id="stage" role="status"></strong>
+        <span id="elapsed" aria-label="Elapsed time"></span>
+      </div>
+      <div class="activityLine">
+        <span id="activityNote"></span>
+        <span id="step"></span>
+      </div>
+      <progress id="meter" aria-label="Current stage"></progress>
+    </aside>
     <main>
       <section id="inputs">
         <div class="row">
@@ -117,6 +129,7 @@
           ><button id="before" aria-pressed="false">Before</button
           ><button id="after" aria-pressed="true">Refined</button>
         </div>
+        <p id="resultStatus" hidden></p>
         <a id="open" target="_blank" rel="noopener"><img id="photo" alt="Generated result" /></a>
         <p id="details"></p>
         <div class="row">

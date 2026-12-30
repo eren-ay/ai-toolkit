@@ -20,7 +20,7 @@ def exclusive(update):
             muse.metadata()
             if not muse.idle():
                 raise RuntimeError("Muse is busy. Try again when idle.")
-            update("Pausing idle Muse…")
+            update("Unloading Muse to free GPU memory…")
             request = Request(
                 "http://127.0.0.1:8676/unload",
                 data=b"{}",
@@ -34,6 +34,7 @@ def exclusive(update):
                     "Pair Studio could not release Muse. Check active jobs."
                 ) from exc
             resume = True
+        update("Waiting for free GPU memory…")
         for _ in range(15):
             if room() > 27500:
                 break
@@ -44,5 +45,5 @@ def exclusive(update):
         yield
     finally:
         if resume:
-            update("Restoring Muse…")
+            update("Reloading Muse and waiting for it to start…")
             restore()

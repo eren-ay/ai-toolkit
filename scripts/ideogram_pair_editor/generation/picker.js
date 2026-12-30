@@ -155,6 +155,8 @@ async function uploadPhotos(files, direct = false) {
     return;
   }
   uploading = true;
+  const uploadButton = $(direct ? 'edit' : 'upload');
+  uploadButton.setAttribute('aria-busy', 'true');
   if (direct) {
     pending = true;
     $('inputs').inert = true;
@@ -194,6 +196,7 @@ async function uploadPhotos(files, direct = false) {
     msg.textContent = e.message;
   } finally {
     uploading = false;
+    uploadButton.removeAttribute('aria-busy');
     for (const id of ['upload', 'clear', 'cancel']) $(id).disabled = false;
     $('slots').inert = $('library').inert = false;
     if (direct) {

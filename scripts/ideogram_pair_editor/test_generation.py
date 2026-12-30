@@ -7,8 +7,47 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+from generation.job_progress import Activity, report
 from generation.model_choice import configure_adapter
 from PIL import Image
+
+
+class ProgressTests(unittest.TestCase):
+    def test_child_steps_end_when_muse_restarts(self):
+        activity = Activity()
+        with tempfile.TemporaryDirectory() as tmp:
+            job = Path(tmp)
+            activity.start("Preparing", "instruct", job)
+            activity.update("Starting", child=job)
+            self.assertEqual(activity.snapshot()["status"], "Starting")
+            report(job, "Generating", 4, 12)
+            data = activity.snapshot()
+            self.assertTrue(data["busy"])
+            self.assertEqual(data["id"], job.name)
+            self.assertEqual(
+                (data["status"], data["step"], data["total"]), ("Generating", 4, 12)
+            )
+            activity.update("Reloading Muse")
+            self.assertNotIn("step", activity.snapshot())
+            self.assertEqual(activity.snapshot()["status"], "Reloading Muse")
+            activity.finish("Complete")
+            self.assertFalse(activity.snapshot()["busy"])
+
+    def test_failure_and_clock_reset_for_next_prompt(self):
+        activity = Activity()
+        with patch(
+            "generation.job_progress.time.monotonic", side_effect=[2, 8, 12, 13]
+        ):
+            activity.start("Loading", "generate", Path("job"))
+            activity.finish("Failed", failed=True)
+            self.assertEqual(activity.snapshot()["elapsed"], 6)
+            self.assertTrue(activity.snapshot()["failed"])
+            activity.start("Preparing", "draft")
+            data = activity.snapshot()
+            self.assertEqual(data["elapsed"], 1)
+            self.assertFalse(data["failed"])
+            self.assertIsNone(data["id"])
+            self.assertEqual(data["action"], "draft")
 
 
 class GenerationTests(unittest.TestCase):

@@ -105,6 +105,7 @@ class Ideogram46Pipeline:
         generator: Optional[torch.Generator] = None,
         ref_tokens: Optional[List[Optional[torch.Tensor]]] = None,
         ref_grids: Optional[List[List[tuple[int, int]]]] = None,
+        step_callback=None,
         **kwargs,
     ) -> List[Image.Image]:
         model = self.model
@@ -173,7 +174,9 @@ class Ideogram46Pipeline:
             if do_cfg:
                 uncond_feats = transformer.project_text(uncond_feats)
 
-        for sigma, sigma_next in zip(sigmas[:-1], sigmas[1:]):
+        for step, (sigma, sigma_next) in enumerate(zip(sigmas[:-1], sigmas[1:]), 1):
+            if step_callback is not None:
+                step_callback(step, len(sigmas) - 1)
             t01 = sigma.expand(latents.shape[0])
             v = predict_velocity(
                 transformer, latents.to(dtype), t01, cond_feats, cond_mask,

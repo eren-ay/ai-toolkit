@@ -4,9 +4,11 @@ import gc
 import hashlib
 import json
 import sys
+from functools import partial
 from pathlib import Path
 
 import render
+from job_progress import report
 from model_choice import configure_adapter
 from PIL import Image
 from reference_store import MAX_REFS
@@ -51,20 +53,35 @@ def main(job):
     digest = signature(case, checkpoint)
     torch.set_num_threads(4)
     with torch.no_grad():
+        report(job, "Loading Ideogram 4.6 and its text encoder…")
         sd = render.load_holder("cuda:0")
         sd.load_model()
         # The legacy ctrl_img fields only cover three images. Supply the full
         # ordered list separately, leaving the pretrained text path unchanged.
         cfg = render.config_for(dict(case, refs=[]), out)
+        report(job, "Encoding the instruction…")
         pos = sd.encode_prompt(cfg.prompt).to("cpu")
         neg = sd.encode_prompt(cfg.negative_prompt).to("cpu")
+        report(job, "Unloading the text encoder…")
         sd.text_encoder = sd.tokenizer = None
         gc.collect()
         torch.cuda.empty_cache()
         sd.model.to(sd.device_torch).eval().requires_grad_(False)
         sd.vae.to(sd.vae_device_torch).eval().requires_grad_(False)
+        if checkpoint:
+            report(job, "Loading the " + label.split("_")[0].upper() + " LoRA…")
         configure_adapter(render, sd, label, checkpoint)
-        pipeline = sd.get_generation_pipeline()
+        report(job, "Encoding the reference photos…")
+
+        def step(index, total):
+            stage = (
+                "Editing the image"
+                if case.get("task") == "edit"
+                else "Generating the image"
+            )
+            report(job, stage, index, total)
+
+        pipeline = partial(sd.get_generation_pipeline(), step_callback=step)
         print("Generating", label, "with", len(case["refs"]), "images", flush=True)
         image = sd.generate_single_image(
             pipeline,
@@ -76,8 +93,10 @@ def main(job):
         )
         if all(a == b for a, b in image.getextrema()):
             raise ValueError("Empty scene output")
+        report(job, "Saving the image…")
         render.publish(image, out, digest)
         verify(job, label, checkpoint, [case])
+        report(job, "Releasing Ideogram from GPU memory…")
 
 
 if __name__ == "__main__":

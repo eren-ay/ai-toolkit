@@ -4,6 +4,8 @@ Open [Generation](http://127.0.0.1:8676/generation) after **Review**. Choose **B
 
 **Ask Muse & generate** turns your instruction into a validated Ideogram prompt and renders it in one job. Choose **New scene**, enter the scene you want, allow the temporary Muse pause and click the button. Use **View prompt** to see the generated JSON. If you prefer to adjust it before rendering, use the manual controls below.
 
+The progress bar shows the current operation and total elapsed time. It moves continuously while models load or unload. During image generation and face refinement it shows the current step for that pass. Once **New image saved** appears, you can inspect or download the image while Muse reloads.
+
 For an edit, choose **Edit photo 1** and put the source first, followed by up to seven optional reference images. Tell Muse what to change and which reference numbers to use. Click **Ask Muse & edit**. **Edit result** uses the displayed full-resolution image as the source, even when zoomed to the face. Choose **Source** or **Edited** to compare. Edits approximate the source aspect ratio at about 1.3 MP and skip face refinement. Generative edits can also change nearby details.
 
 Select **Custom selection…** in the reference menu to start with empty slots. Choose or upload one to eight photos and click **Use photos**. **Cancel** and Escape preserve your current set. To change just one reference, click its thumbnail or **Choose / upload**.

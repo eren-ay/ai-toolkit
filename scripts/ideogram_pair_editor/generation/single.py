@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 import render
 import scene
+from job_progress import report
 from model_choice import configure_adapter
 from PIL import Image
 
@@ -100,9 +101,12 @@ def main(job):
         raise ValueError("Expected one model and at least one scene")
     label, checkpoint = next(iter(models.items()))
     scene.verify(job, label, checkpoint, cases)
+    report(job, "Locating faces in the reference photos…")
     layouts = References(job, cases)
     eng = Engine(job)
+    report(job, "Encoding the face instructions…")
     eng.prepare_text([prompt(n) for n in sorted({len(c["refs"]) for c in cases})])
+    report(job, "Loading Ideogram for face refinement…")
     eng.load()
     eng.sd.model.disable_gradient_checkpointing()
     adapter_hash = configure_adapter(render, eng.sd, label, checkpoint)
@@ -130,6 +134,7 @@ def main(job):
                 raise ValueError("Incompatible prior output")
             continue
         img = Image.open(src).convert("RGB")
+        report(job, "Detecting the face and building the mask…")
         reg = locate(img, sa.analyze([img])[0])
         meta = {"spec": spec, "applied": False}
         out = img
@@ -165,10 +170,12 @@ def main(job):
                 repeatable=True,
             )
             for i, (t, u) in enumerate(itertools.pairwise(sigmas)):
+                report(job, "Refining the face", i + 1, len(sigmas) - 1)
                 v = eng.velocity(x, t.view(1), text, tokens, grids)
                 v = guide(i, x, t, u, v, text, tokens, grids)
                 x = x + v.float() * (u - t)
             detail = eng.image_out(x)
+            report(job, "Checking facial alignment…")
             reason, motion = check_motion(
                 layouts.detector,
                 crop,
@@ -185,6 +192,7 @@ def main(job):
             if reason:
                 meta.update(reason=reason)
             else:
+                report(job, "Blending the refined face…")
                 out = blend(img, reg, detail, 0.85)
                 mask.paste(
                     Image.fromarray((reg.alpha > 0).astype("uint8") * 255), reg.box
@@ -195,6 +203,7 @@ def main(job):
             not delta[np.array(mask) == 0].any()
             and bool(delta.any()) == meta["applied"]
         )
+        report(job, "Saving the final image…")
         save_png(mask, dst.with_suffix(".mask.png"))
         save_png(out, dst)
         meta.update(
@@ -214,6 +223,7 @@ def main(job):
             meta["seconds"],
             flush=True,
         )
+    report(job, "Releasing the face model…")
 
 
 if __name__ == "__main__":

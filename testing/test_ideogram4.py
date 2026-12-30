@@ -79,7 +79,7 @@ class ReferenceGuidanceTest(unittest.TestCase):
                 encoded = model.encode_reference_images.call_args.args[0][0]
                 self.assertEqual(len(encoded), len(expected))
 
-    def sample(self, scale, references=True, steps=1, transformer=None):
+    def sample(self, scale, references=True, steps=1, transformer=None, step_callback=None):
         if transformer is None:
             transformer = small_transformer().eval()
         calls = []
@@ -107,8 +107,14 @@ class ReferenceGuidanceTest(unittest.TestCase):
             height=32, width=32, num_inference_steps=steps, guidance_scale=scale,
             ref_tokens=[torch.ones(2, 8)] if references else None,
             ref_grids=[[(1, 1), (1, 1)]] if references else None,
+            step_callback=step_callback,
         )
         return calls
+
+    def test_progress_counts_sampling_steps_once_with_guidance(self):
+        events = []
+        self.sample(3, steps=3, step_callback=lambda i, total: events.append((i, total)))
+        self.assertEqual(events, [(1, 3), (2, 3), (3, 3)])
 
     def test_guidance_drops_images_and_keeps_full_negative_prompt(self):
         positive, negative = self.sample(3)

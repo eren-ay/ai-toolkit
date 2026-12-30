@@ -151,12 +151,113 @@ function display() {
           : 'Original kept. ' + r.reason);
   $('used').textContent = r.prompt + '\n\n' + pretty(r.caption);
 }
+// The child models only report step counts during sampling. All other
+// phases stay indeterminate and use elapsed time from the renderer.
+const actions = { instruct: 'ask', generate: 'go', draft: 'draft', validate: 'validate', edit: 'editResult' };
+let submittedJob,
+  activeSince = 0,
+  version = 0,
+  polling = false;
+function duration(seconds) {
+  const n = Math.max(0, Math.floor(seconds));
+  return Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
+}
+function tick() {
+  $('elapsed').textContent = duration((performance.now() - activeSince) / 1000);
+}
+function activity(data) {
+  const active = data.busy;
+  if (active && $('activity').hidden) activeSince = performance.now();
+  $('activity').hidden = !active;
+  $('resultStatus').hidden = !active || !data.id;
+  for (const [action, id] of Object.entries(actions)) {
+    $(id).setAttribute('aria-busy', String(active && data.action === action));
+  }
+  const status = $('status');
+  status.classList.toggle('failed', !!data.failed);
+  if (!active) {
+    const took = data.elapsed ? ' · ' + duration(data.elapsed) : '';
+    const muse = data.muse == null ? '' : ' · Muse ' + (data.muse ? 'on' : 'off');
+    status.textContent = data.status + took + muse;
+    return;
+  }
+  if (data.elapsed != null) activeSince = performance.now() - data.elapsed * 1000;
+  tick();
+  const counting = data.total > 0 && data.step > 0;
+  const step = counting ? 'Step ' + data.step + ' of ' + data.total : '';
+  if ($('stage').textContent !== data.status) $('stage').textContent = data.status;
+  $('step').textContent = step;
+  const detail = data.status + (counting ? ' · ' + step : '');
+  if (status.textContent !== detail) status.textContent = detail;
+  let note = 'Pair Studio';
+  if (data.action === 'draft') note = 'Preparing editable JSON';
+  if (data.id) note = data.id === submittedJob?.id ? submittedJob.note : 'Ideogram 4.6';
+  if (data.resultReady) note = 'Image saved · You can view it now';
+  $('activityNote').textContent = note;
+  $('resultStatus').textContent = data.resultReady
+    ? 'New image saved'
+    : rows.length
+      ? 'New image pending · Showing saved results'
+      : 'Waiting for the first image…';
+  const meter = $('meter');
+  if (counting) {
+    meter.max = data.total;
+    meter.value = data.step;
+  } else meter.removeAttribute('value');
+}
+function acknowledge(action, status) {
+  version++;
+  activity({ busy: true, action, status, elapsed: 0 });
+}
+function disconnected() {
+  $('status').textContent = 'Reconnecting to the renderer…';
+  if (!$('activity').hidden) {
+    $('stage').textContent = $('status').textContent;
+    $('activityNote').textContent = 'Waiting for an update';
+    $('step').textContent = '';
+    $('meter').removeAttribute('value');
+  }
+}
+async function pollProgress() {
+  if (polling || !(busy || pending)) return;
+  const request = version;
+  polling = true;
+  try {
+    const response = await fetch('/progress', { signal: AbortSignal.timeout(5000) });
+    if (!response.ok) throw Error('Could not load progress');
+    const data = await response.json();
+    if (version !== request) return;
+    if (data.busy) {
+      if (!busy) {
+        busy = true;
+        sync();
+      }
+      activity(data);
+      if (data.resultReady && !rows.some((r) => r.id === data.id)) await refresh();
+    } else if (!pending) await refresh();
+  } catch {
+    if (version === request || (busy && !pending)) disconnected();
+  } finally {
+    polling = false;
+  }
+}
+async function reconcile() {
+  try {
+    await refresh();
+  } catch {
+    busy = true;
+    disconnected();
+    sync();
+  }
+}
 async function refresh() {
-  const resp = await fetch('/status');
+  const request = ++version;
+  const resp = await fetch('/status', { signal: AbortSignal.timeout(10000) });
   if (!resp.ok) throw Error('Could not load results');
   const data = await resp.json();
+  if (request !== version) return;
   busy = data.busy;
-  $('status').textContent = data.status + (busy ? '' : ' · Muse ' + (data.muse ? 'on' : 'off'));
+  activity(data);
   const next = data.results.map((x) => x.id).join(',');
   if (next !== signature) {
     signature = next;
@@ -228,13 +329,24 @@ async function submit(action) {
       s.caption = JSON.parse($('caption').value);
       s.edited = priorEdit || pretty(s.caption) !== original;
     }
-    $('status').textContent = auto
-      ? 'Sending to Muse…'
-      : build
-        ? 'Building ' + labels[s.mode] + '…'
-        : 'Checking JSON…';
+    acknowledge(
+      action,
+      action === 'generate'
+        ? 'Submitting the image request…'
+        : auto
+          ? 'Sending to Muse…'
+          : build
+            ? 'Building ' + labels[s.mode] + '…'
+            : 'Checking JSON…',
+    );
     const result = await post('/' + action, s);
     if (action === 'generate' || auto) {
+      const task = s.task === 'edit' ? 'Edit' : 'New scene';
+      const count = s.refs.length;
+      submittedJob = {
+        id: result.id,
+        note: [task, modelName(s.model), count === 1 ? '1 photo' : count + ' photos'].join(' · '),
+      };
       if (auto) {
         $('method').value = 'muse';
         autoRun = { id: result.id, inputs: fingerprint() };
@@ -255,8 +367,7 @@ async function submit(action) {
   } finally {
     pending = false;
     $('inputs').inert = false;
-    await refresh().catch((e) => problem(e.message));
-    sync();
+    await reconcile();
   }
 }
 let autoRun = null;
@@ -289,6 +400,7 @@ $('editResult').onclick = async () => {
   pending = true;
   $('inputs').inert = true;
   try {
+    acknowledge('edit', 'Preparing the full image for editing…');
     // Always use the full image, even when the viewer is zoomed to the face.
     const resp = await fetch($('open').href);
     if (!resp.ok) throw Error('Cannot read the selected result.');
@@ -304,7 +416,7 @@ $('editResult').onclick = async () => {
   } finally {
     pending = false;
     $('inputs').inert = false;
-    sync();
+    await reconcile();
     $('prompt').focus();
   }
 };
@@ -538,7 +650,7 @@ async function init() {
   refs();
   example();
   await refresh();
-  if (current()?.scene) {
+  if (!busy && current()?.scene) {
     const baseline = rows.find((r) => r.scene === 'seaside' && r.mode === 'direct' && r.model === 'v1_100');
     if (baseline) {
       $('runs').value = baseline.id;
@@ -550,10 +662,11 @@ async function init() {
   if (self !== parent) parent.postMessage({ type: 'test-ready' }, '*');
   if (opts.has('compare')) $('compare').click();
   setInterval(() => {
-    if (busy || pending || ($('comparison').open && !rows.some((r) => r.scene)))
-      refresh().catch(() => {
-        $('status').textContent = 'Reconnecting…';
-      });
-  }, 2500);
+    if (!$('activity').hidden) tick();
+    pollProgress();
+  }, 800);
+  $('comparison').addEventListener('close', () => {
+    if (!pending) reconcile();
+  });
 }
 init().catch((e) => problem(e.message));
