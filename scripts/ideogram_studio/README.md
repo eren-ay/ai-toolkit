@@ -43,6 +43,25 @@ They reuse the loaded encoder until another model needs the GPU. Pair Studio
 reserves the device during rendering and Muse startup using a lock in the
 user runtime directory. Run the services under the same Linux user.
 
+## Large references on the 32 GB GPU
+
+After the GPU handoff patch, install the reference sizing fix if `local_ui.py`
+does not yet define `studio_config`. Restart Image Studio when its queue is idle.
+
+```sh
+sizes="$PWD/scripts/ideogram_studio/reference-memory.patch"
+git -C "$STUDIO" apply --check "$sizes"
+git -C "$STUDIO" apply "$sizes"
+(cd "$STUDIO" && PYTHONPATH=src .venv/bin/python -m unittest test_local_ui_sizes)
+systemctl --user restart image-studio
+```
+
+Ideogram processes each reference at up to 2 megapixels. Auto and Match @1
+use that working grid and resize the result to the first upload's dimensions
+before RGB snapback. For example, a 2160 × 3840 first reference produces a
+1056 × 1920 render upscaled to 2160 × 3840. Manual output dimensions remain
+explicit and can exceed available VRAM. MiniMax H3 keeps its own sizing rules.
+
 ## Live tests
 
 With both services running locally and the GPU available, run the following from the AI Toolkit root. Tests use synthetic images, run real inference and remove their generated results. Set `AITK_TEST_LORA` to a local Ideogram LoRA path to include the adapter test. Supply `AI_TOOLKIT_AUTH` if the UI requires it.

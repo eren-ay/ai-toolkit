@@ -1,0 +1,147 @@
+--- a/IMAGE_STUDIO.md
++++ b/IMAGE_STUDIO.md
+@@ -6,7 +6,7 @@
+
+ **Auto resolution** starts on in Image and Refine. With references, Image matches the first one (**@1**). Drag a different picture into first place to change the output size. With text alone, use the width and height fields. They start at 1024 × 1024 for Ideogram and 2048 × 2048 for H3. Turn Auto off to specify another size with references. The existing generation API endpoints still accept explicit dimensions.
+
+-Refine matches the pinned image, including sizes between grid steps. Ideogram uses its native reference sizing. H3 works on a 32-pixel grid and the app resizes the result to match. Model size limits still apply. For manual full-frame edits, turn off Auto in **Edit settings**. Use multiples of 16 for Ideogram or 32 for H3.
++Refine matches the pinned image, including sizes between grid steps. Ideogram limits each reference and the Auto working grid to 2 megapixels on the 5090. It resizes the result to the original dimensions before RGB snapback. A 4K Auto output therefore includes upscaled pixels. Explicit output sizes still use the requested grid and may exceed available VRAM. H3 works on a 32-pixel grid and the app resizes the result to match. Model size limits still apply. For manual full-frame edits, turn off Auto in **Edit settings**. Use multiples of 16 for Ideogram or 32 for H3.
+
+ ## Refine an image
+
+--- a/local_ui.py
++++ b/local_ui.py
+@@ -7,6 +7,7 @@
+ import os
+ import re
+ import subprocess
++import traceback
+ import urllib.error
+ import urllib.request
+ from concurrent.futures import ThreadPoolExecutor
+@@ -255,7 +256,10 @@
+     return prompt, chat_references(history), False, gr.Tabs(selected="image")
+
+
+-IDEOGRAM_SIZE = "Manual sizes · Multiples of 16 · Up to 16 MP · 6:1 maximum"
++IDEOGRAM_SIZE = (
++    "Ideogram processes references at up to 2 MP each. Auto restores @1’s dimensions.\n\n"
++    "Manual sizes · Multiples of 16 · Up to 16 MP, subject to VRAM · 6:1 maximum"
++)
+ H3_SIZE = "Up to 16 references · Multiples of 32 · Start at 2048 × 2048 for a square image"
+
+
+@@ -323,6 +327,12 @@
+             raise gr.Error("Could not reach Pair Studio to release Muse on GPU 0.") from error
+
+
++def studio_config(**kwargs):
++    # The pipeline uses this limit for each VAE input and the automatic
++    # denoising grid. It restores @1's exact dimensions before RGB snapback.
++    return Ideogram4_6PipelineConfig(max_reference_pixels=2 * 1024**2, **kwargs)
++
++
+ class LocalIdeogram:
+     def __init__(self):
+         self.pipeline: Ideogram4_6Pipeline | None = None
+@@ -366,7 +376,7 @@
+         if self.pipeline is None:
+             h3.release()
+             progress(0.15, desc=f"Loading {encoder} encoder" if text_only else f"Loading Ideogram with the {encoder} encoder")
+-            config = Ideogram4_6PipelineConfig(weights_repo=weights)
++            config = studio_config(weights_repo=weights)
+             self.pipeline = Ideogram4_6Pipeline.from_pretrained(
+                 config=config, device="cuda", dtype=torch.bfloat16, text_only=text_only
+             )
+@@ -490,7 +500,7 @@
+                     result = result.resize(target, Image.Resampling.LANCZOS)
+                 return result, caption
+             adapters = image_loras.resolve_loras([] if loras is None else loras)
+-            checked_width, checked_height = check_sizes([images], width=width, height=height)
++            checked_width, checked_height = check_sizes([images], width=width, height=height, config=studio_config())
+             self.screen_inputs(prompt, images)
+             pipeline = self.load_pipeline(encoder, progress)
+             caption = transparent_caption(prompt) if transparent else prompt
+@@ -510,7 +520,10 @@
+             if adapters:
+                 progress(0.70, desc="Applying image LoRAs")
+                 pipeline = image_loras.adapted_pipeline(pipeline, adapters)
+-            progress(0.75, desc="Generating image")
++            stage = f"Generating at {checked_width} × {checked_height}"
++            if width is None and images and images[0].size != (checked_width, checked_height):
++                stage += f" · Restoring to {images[0].width} × {images[0].height}"
++            progress(0.75, desc=stage)
+             result = pipeline(
+                 caption,
+                 reference_images=[images],
+@@ -521,6 +534,16 @@
+             )[0]
+             if self.visual_key and moderate_image(result, self.visual_key):
+                 raise gr.Error("The generated image was rejected by Hive moderation.")
++        except torch.cuda.OutOfMemoryError as error:
++            # Gradio may keep the traceback alive until the next request.
++            LOGGER.exception("Image generation ran out of GPU memory")
++            traceback.clear_frames(error.__traceback__)
++            gc.collect()
++            torch.cuda.empty_cache()
++            raise gr.Error(
++                "GPU memory exhausted. Try a smaller manual size (1024 × 1024) "
++                "or fewer references. Your uploads are still available."
++            ) from None
+         except (ValueError, RuntimeError) as error:
+             raise gr.Error(str(error)) from error
+
+@@ -575,7 +598,7 @@
+                 return
+             if magic_prompt:
+                 images = [read_image(path) for path in chat_references(turns)]
+-                width, height = check_sizes([images], width=width, height=height)
++                width, height = check_sizes([images], width=width, height=height, config=studio_config())
+             pipeline = self.load_pipeline("Heretic", progress, text_only=True)
+             if magic_prompt:
+                 caption = self.expand_prompt(
+--- a/test_local_ui_sizes.py
++++ b/test_local_ui_sizes.py
+@@ -10,7 +10,9 @@
+ import gradio as gr
+ from PIL import Image
+
+-from local_ui import LocalIdeogram
++import torch
++from ideogram4 import check_sizes
++from local_ui import LocalIdeogram, studio_config
+
+
+ class ReferenceSizes(unittest.TestCase):
+@@ -76,6 +78,31 @@
+         kw = self.pipeline.call_args.kwargs
+         self.assertEqual((kw["width"], kw["height"]), (656, 512))
+
++    def test_two_large_refs_use_bounded_grid_and_preserve_originals(self):
++        sizes = [(2160, 3840), (2160, 2880)]
++        images = [Image.new("RGB", size) for size in sizes]
++        with patch("local_ui.read_image", side_effect=images):
++            self.ui.generate_ui("Edit @1 using @2", [(path, None) for path in self.files],
++                                512, 512, 0, True, "Heretic", False, h3.IDEOGRAM, True,
++                                progress=Mock())
++        kw = self.pipeline.call_args.kwargs
++        self.assertEqual((kw["width"], kw["height"]), (None, None))
++        self.assertEqual([im.size for im in kw["reference_images"][0]], sizes)
++        config = studio_config()
++        self.assertEqual(check_sizes([images], config=config), (1056, 1920))
++        self.assertEqual(check_sizes([images[::-1]], config=config), (1248, 1664))
++        self.assertEqual(self.magic.expand.call_args.kwargs["aspect_ratio"], "11:20")
++        self.assertEqual(check_sizes([images], config=config, width=2160, height=3840),
++                         (2160, 3840))
++
++    def test_cuda_error_releases_temporary_allocations_for_retry(self):
++        self.pipeline.side_effect = torch.cuda.OutOfMemoryError("test")
++        with (patch("local_ui.torch.cuda.empty_cache") as release,
++              self.assertLogs("local_ui", "ERROR"),
++              self.assertRaisesRegex(gr.Error, "GPU memory exhausted")):
++            self.ui.generate("Edit", None, 512, 512, 0, False, progress=Mock())
++        release.assert_called_once()
++
+     @patch("h3_backend.generate")
+     def test_h3_auto_uses_grid_then_restores_first_reference_size(self, generate):
+         self.ui.prepare_h3 = Mock()
