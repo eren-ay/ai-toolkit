@@ -30,6 +30,8 @@ def signature(case, checkpoint):
         "implementation": 1,
         **{key: case[key] for key in ("prompt", "width", "height", "seed")},
     }
+    if case.get("backgrounds"):
+        recipe["backgrounds"] = case["backgrounds"]
     return hashlib.sha256(json.dumps(recipe, sort_keys=True).encode()).hexdigest()
 
 

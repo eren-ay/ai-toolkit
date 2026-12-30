@@ -64,7 +64,7 @@ class GenerationTests(unittest.TestCase):
             with (
                 patch.object(store, "LIBRARY", library),
                 patch.object(store, "UPLOADS", Path(tmp) / "uploads"),
-                patch.object(store, "validate_face") as face,
+                patch.object(store, "has_face", return_value=True) as face,
             ):
                 keys = list(library)[:8][::-1]
                 self.assertEqual(store.ordered(keys), [str(library[k]) for k in keys])
@@ -81,8 +81,29 @@ class GenerationTests(unittest.TestCase):
                 )
                 with self.assertRaises(ValueError):
                     store.ordered([key])
-                store.upload(body.getvalue())
+                portrait = store.upload(body.getvalue())
                 face.assert_called_once()
+                self.assertTrue(portrait.startswith("u"))
+                with patch.object(store, "has_face", return_value=False) as detect:
+                    room = io.BytesIO()
+                    Image.new("RGB", (320, 256), "gray").save(room, "PNG")
+                    bg = store.upload(room.getvalue())
+                    self.assertTrue(bg.startswith("b"))
+                    self.assertIn(bg, store.uploaded())
+                    paths = store.ordered([bg, portrait, "2"])
+                    self.assertEqual(paths[0], str(store.photo(bg)))
+                    self.assertEqual(
+                        store.identity_refs({"refs": paths, "backgrounds": [1]}),
+                        paths[1:],
+                    )
+                    self.assertEqual(
+                        store.identity_refs({"refs": paths[:1], "backgrounds": [1]}), []
+                    )
+                    forced = store.upload(body.getvalue(), background=True)
+                    self.assertTrue(forced.startswith("b"))
+                    detect.assert_called_once()
+                    with self.assertRaises(ValueError):
+                        store.ordered([portrait, forced])
 
     def test_base_never_attaches_a_network(self):
         renderer = Mock()

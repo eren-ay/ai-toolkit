@@ -69,6 +69,7 @@
           <option value="crossing_full_r2">004 + 023</option>
         </select>
         <div id="refs" aria-label="Selected photos"></div>
+        <p id="backgroundNote" role="status" hidden></p>
         <p id="tagHint">Type @ or click a tag · Drop or paste photos · Drag to reorder</p>
         <div class="row">
           <label for="prompt" id="promptLabel">Your instruction</label
@@ -183,9 +184,11 @@
         <h2 id="pickerTitle">Choose references</h2>
         <button id="cancel">Cancel</button><button id="apply" class="accent">Use photos</button>
       </div>
-      <p id="tip">Pick a slot, then a photo. Put the main face first. Use photos of the same person.</p>
+      <p id="tip">Add a portrait and optionally a background.</p>
       <div id="slots"></div>
       <div class="row actions">
+        <button id="background">Add background</button>
+        <input type="file" id="backgroundFile" accept="image/png,image/jpeg,image/webp" hidden />
         <button id="upload">Upload photos</button
         ><input type="file" id="files" accept="image/png,image/jpeg,image/webp" multiple hidden /><button
           id="clear"

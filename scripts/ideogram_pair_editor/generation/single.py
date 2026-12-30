@@ -16,6 +16,7 @@ import scene
 from job_progress import report
 from model_choice import configure_adapter
 from PIL import Image
+from reference_store import identity_refs
 
 sys.path.insert(0, str(render.ROOT / "scripts/ideogram_fusion"))
 from face import Detector, cv, torch
@@ -101,6 +102,9 @@ def main(job):
         raise ValueError("Expected one model and at least one scene")
     label, checkpoint = next(iter(models.items()))
     scene.verify(job, label, checkpoint, cases)
+    # Verify against all scene inputs first, then renumber only the portraits
+    # for the separate face-pass prompt, crops and identity guidance.
+    cases = [dict(c, refs=identity_refs(c)) for c in cases]
     report(job, "Locating faces in the reference photos…")
     layouts = References(job, cases)
     eng = Engine(job)

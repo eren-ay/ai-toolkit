@@ -63,7 +63,9 @@ function sync() {
     : 'Type @ to select a reference. Describe the scene, pose and lighting.';
   $('recipe').textContent = isEdit()
     ? 'Edit photo 1 · Match framing · No face pass'
-    : '960 × 1344 · 12 steps · 640 px face pass';
+    : selected.length && selected.every(isBackground)
+      ? '960 × 1344 · 12 steps · Background only · No face pass'
+      : '960 × 1344 · 12 steps · 640 px face pass';
   $('hint').textContent =
     isEdit() && s.mode === 'direct' ? 'Edit the first photo with the instruction as written.' : hints[s.mode];
   $('go').textContent = isEdit() ? 'Edit from JSON' : 'Generate from JSON';

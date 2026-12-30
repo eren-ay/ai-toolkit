@@ -69,6 +69,25 @@ class TestStudioPrompts(unittest.TestCase):
             with self.assertRaises(ValueError):
                 prompts.validate(doc, 7)
 
+    def test_background_keeps_image_number_and_is_excluded_from_identity(self):
+        case = dict(self.case, backgrounds=[1, 3])
+        doc = prompts.direct(case)
+        with (
+            patch.object(prompts.muse, "complete", return_value=doc) as complete,
+            patch.object(prompts, "notes") as notes,
+        ):
+            prompts.draft("muse", case, "Use the bedroom from image 1.")
+            parts = complete.call_args.args[0]
+            self.assertEqual(len(parts), 4)
+            text = parts[-1]["text"]
+            self.assertIn("image 1, image 3 for the background", text)
+            self.assertIn("image 2 as the primary face", text)
+            self.assertNotIn("Use all numbered references for identity", text)
+            notes.assert_not_called()
+        self.assertNotIn(
+            "primary face", prompts.scene_roles(dict(case, backgrounds=[1, 2, 3]))
+        )
+
     def test_reference_tags(self):
         self.assertEqual(
             prompts.resolve_mentions("Use @1 and @Image 2 with @8.", 8),

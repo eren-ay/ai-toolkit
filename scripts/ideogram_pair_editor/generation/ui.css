@@ -790,3 +790,9 @@ button[aria-busy='true']::before {
     animation: none;
   }
 }
+
+#backgroundNote {
+  color: var(--mint);
+  margin: 0 0 9px;
+  font-size: 12px;
+}

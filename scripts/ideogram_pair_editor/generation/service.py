@@ -278,6 +278,7 @@ class Page(BaseHTTPRequestHandler):
                 "/instruct",
                 "/upload",
                 "/edit-upload",
+                "/background-upload",
             )
             or not self.allowed()
             or self.headers.get("Origin") != "http://" + HOST
@@ -286,14 +287,20 @@ class Page(BaseHTTPRequestHandler):
             return self.send_error(403)
         try:
             n = int(self.headers.get("Content-Length", "0"))
-            if self.path in ("/upload", "/edit-upload"):
+            if self.path in ("/upload", "/edit-upload", "/background-upload"):
                 if not 0 < n <= store.LIMIT:
                     raise ValueError("Choose a photo up to 20 MB.")
                 body = self.rfile.read(n)
                 if len(body) != n:
                     raise ValueError("Incomplete upload.")
                 return self.send(
-                    {"key": store.upload(body, edit=self.path == "/edit-upload")}
+                    {
+                        "key": store.upload(
+                            body,
+                            edit=self.path == "/edit-upload",
+                            background=self.path == "/background-upload",
+                        )
+                    }
                 )
             if not 0 < n <= 65536:
                 raise ValueError("Check prompt length.")

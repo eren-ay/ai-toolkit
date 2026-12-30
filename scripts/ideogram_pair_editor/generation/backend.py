@@ -10,6 +10,7 @@ import reference_store as store
 import render
 import scene
 from PIL import Image
+from studio_prompts import scene_roles
 
 P = Path(os.environ["PAIR_TEST_WORK"]).resolve()
 R = P.parent
@@ -41,6 +42,10 @@ def recipe(data):
         raise ValueError("Choose New scene or Edit photo 1.")
     if "refs" in data:
         c["refs"] = store.ordered(data["refs"], edit=task == "edit")
+        if task == "scene":
+            c["backgrounds"] = [
+                i for i, key in enumerate(data["refs"], 1) if key.startswith("b")
+            ]
     if task == "edit":
         c["task"] = task
         with Image.open(c["refs"][0]) as source:
@@ -70,6 +75,15 @@ def recipe(data):
                     ],
                 }
             }
+        )
+    elif c.get("backgrounds"):
+        c["prompt"] = json.dumps(
+            {
+                "instruction_caption": {
+                    "high_level_instruction": text + " " + scene_roles(c)
+                }
+            },
+            ensure_ascii=False,
         )
     elif template:
         c["prompt"] = template["prompt"]
@@ -164,6 +178,23 @@ def execute(job, m, c, update):
                 job,
                 timeout=1200,
             )
+            if c.get("task") != "edit" and not store.identity_refs(c):
+                # Background-only scenes have no identity to refine. Keep the
+                # viewer's normal Before/Refined paths without another GPU pass.
+                dst = job / "hi_detail" / m / "custom.png"
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                os.link(job / "hi" / m / "custom.png", dst)
+                (job / "done.json").write_text(
+                    json.dumps(
+                        {
+                            "model": m,
+                            "applied": False,
+                            "crop": False,
+                            "reason": "Background only",
+                        }
+                    )
+                )
+                return "Scene complete · No face pass"
             if c.get("task") == "edit":
                 # Preserve deliberate edits, including edits to facial features.
                 (job / "done.json").write_text(

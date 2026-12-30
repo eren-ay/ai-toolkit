@@ -7,7 +7,9 @@ let selected = [],
 const slotsFor = (keys) => Array.from({ length: Math.min(setup.maxRefs, keys.length + 1) }, (_, i) => i);
 const isEdit = () => $('task').value === 'edit';
 const uploadRoute = () => (isEdit() ? '/edit-upload' : '/upload');
-const labelFor = (k) => (/^[ue]/.test(k) ? '↑ ' + k.slice(1, 6) : k);
+const isBackground = (key) => key.startsWith('b');
+const labelFor = (k) =>
+  isBackground(k) ? 'BG · ' + k.slice(1, 5) : /^[ue]/.test(k) ? '↑ ' + k.slice(1, 6) : k;
 function button(text, title, action) {
   const b = document.createElement('button');
   b.textContent = text;
@@ -34,6 +36,10 @@ function tile(key, title, action, badge) {
   return b;
 }
 function refs() {
+  const backgrounds = selected.flatMap((k, i) => (isBackground(k) ? ['@' + (i + 1)] : []));
+  $('backgroundNote').hidden = isEdit() || !backgrounds.length;
+  $('backgroundNote').textContent =
+    'Background · ' + backgrounds.join(', ') + ' · Excluded from face refinement';
   $('refCount').textContent =
     (isEdit() ? 'Source + references' : 'Reference photos') + ' · ' + selected.length + '/' + setup.maxRefs;
   const match = Object.keys(setup.presets).find((k) => setup.presets[k].refs.join() === selected.join());
@@ -50,9 +56,10 @@ function refs() {
 function openPicker(i, initial = selected) {
   draft = initial.slice();
   slot = Math.min(i, draft.length, setup.maxRefs - 1);
+  $('background').hidden = isEdit();
   $('tip').textContent = isEdit()
     ? 'Photo 1 is the source to edit. Add optional references and describe what to change.'
-    : 'Choose up to ' + setup.maxRefs + ' photos of one person. Put the main face first.';
+    : 'Add photos of one person. Images without a clear face are labeled BG and used as backgrounds.';
   $('feedback').textContent = '';
   drawPicker();
   $('picker').showModal();
@@ -144,33 +151,37 @@ function drawPicker() {
     b.lastChild.textContent = (pos >= 0 ? pos + 1 + ' · ' : '') + labelFor(keys[i]);
   });
 }
-async function uploadPhotos(files, direct = false) {
+async function uploadPhotos(files, direct = false, background = false) {
   if (!files.length || uploading) return;
   const msg = $(direct ? 'problem' : 'feedback');
   msg.hidden = false;
   const currentPhotos = direct ? selected : draft;
-  if ((direct || files.length > 1) && currentPhotos.length + files.length > setup.maxRefs) {
+  if ((direct || background || files.length > 1) && currentPhotos.length + files.length > setup.maxRefs) {
     msg.textContent =
       'Up to ' + setup.maxRefs + ' photos. Remove photos or clear the slots before adding this batch.';
     return;
   }
   uploading = true;
-  const uploadButton = $(direct ? 'edit' : 'upload');
+  const uploadButton = $(direct ? 'edit' : background ? 'background' : 'upload');
   uploadButton.setAttribute('aria-busy', 'true');
   if (direct) {
     pending = true;
     $('inputs').inert = true;
     sync();
   }
-  for (const id of ['upload', 'clear', 'apply', 'cancel']) $(id).disabled = true;
+  for (const id of ['upload', 'background', 'clear', 'apply', 'cancel']) $(id).disabled = true;
   $('slots').inert = $('library').inert = true;
   try {
     const keys = [];
     for (const file of files) {
       if (file.size > 20 * 1024 * 1024) throw Error('Choose a photo up to 20 MB.');
       msg.textContent =
-        (isEdit() ? 'Adding image ' : 'Checking face ') + (keys.length + 1) + ' of ' + files.length + '…';
-      const res = await fetch(uploadRoute(), {
+        (background ? 'Adding background ' : 'Adding image ') +
+        (keys.length + 1) +
+        ' of ' +
+        files.length +
+        '…';
+      const res = await fetch(background ? '/background-upload' : uploadRoute(), {
         method: 'POST',
         headers: { 'X-Local': setup.token },
         body: file,
@@ -186,8 +197,12 @@ async function uploadPhotos(files, direct = false) {
       if (next.length === selected.length) throw Error('These photos are already selected.');
       applyReferences(next);
       problem();
-    } else if (keys.length === 1) choose(keys[0]);
-    else {
+    } else if (keys.length === 1) {
+      if (background) slot = draft.length;
+      choose(keys[0]);
+      if (!isEdit() && isBackground(keys[0]))
+        msg.textContent = 'Background added. Use @' + (draft.indexOf(keys[0]) + 1) + ' in your instruction.';
+    } else {
       draft = [...new Set([...draft, ...keys])];
       slot = Math.min(draft.length, setup.maxRefs - 1);
       msg.textContent = 'Photos added. Check their order before applying.';
@@ -197,7 +212,7 @@ async function uploadPhotos(files, direct = false) {
   } finally {
     uploading = false;
     uploadButton.removeAttribute('aria-busy');
-    for (const id of ['upload', 'clear', 'cancel']) $(id).disabled = false;
+    for (const id of ['upload', 'background', 'clear', 'cancel']) $(id).disabled = false;
     $('slots').inert = $('library').inert = false;
     if (direct) {
       pending = false;
@@ -221,6 +236,11 @@ document.addEventListener('DOMContentLoaded', () => {
     slot = 0;
     $('feedback').textContent = '';
     drawPicker();
+  };
+  $('background').onclick = () => $('backgroundFile').click();
+  $('backgroundFile').onchange = (e) => {
+    uploadPhotos([...e.target.files], false, true);
+    e.target.value = '';
   };
   $('upload').onclick = () => $('files').click();
   $('files').onchange = (e) => {

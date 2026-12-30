@@ -1,6 +1,6 @@
 # Test generation from Pair Studio
 
-Open [Generation](http://127.0.0.1:8676/generation) after **Review**. Choose **Base · no LoRA** for the unadapted Ideogram 4.6 NF4 model or choose a checkpoint such as **V1 · 100**. This setting applies to both the scene and the face pass. Both passes use the same ordered reference photos. The face pass uses identity guidance even with Base. If the face mask or motion check fails, the original is kept.
+Open [Generation](http://127.0.0.1:8676/generation) after **Review**. Choose **Base · no LoRA** for the unadapted Ideogram 4.6 NF4 model or choose a checkpoint such as **V1 · 100**. This setting applies to both the scene and the face pass. The scene pass receives every reference in order. The face pass uses only the portraits. The face pass uses identity guidance even with Base. If the face mask or motion check fails, the original is kept.
 
 **Ask Muse & generate** turns your instruction into a validated Ideogram prompt and renders it in one job. Choose **New scene**, enter the scene you want, allow the temporary Muse pause and click the button. Use **View prompt** to see the generated JSON. If you prefer to adjust it before rendering, use the manual controls below.
 
@@ -9,6 +9,8 @@ The progress bar shows the current operation and total elapsed time. It moves co
 For an edit, choose **Edit photo 1** and put the source first, followed by up to seven optional reference images. Tell Muse what to change and which reference numbers to use. Click **Ask Muse & edit**. **Edit result** uses the displayed full-resolution image as the source, even when zoomed to the face. Choose **Source** or **Edited** to compare. Edits approximate the source aspect ratio at about 1.3 MP and skip face refinement. Generative edits can also change nearby details.
 
 Select **Custom selection…** in the reference menu to start with empty slots. Choose or upload one to eight photos and click **Use photos**. **Cancel** and Escape preserve your current set. To change just one reference, click its thumbnail or **Choose / upload**.
+
+For **New scene**, add a portrait and a room or landscape. Photos without one clear face are automatically labeled **BG**. **Add background** in the picker forces this role even if the room contains a face. For example, “Place the person from @1 in the bedroom from @2. Match the window light.” Backgrounds count toward the eight inputs and keep their image numbers. A background-only scene skips face refinement.
 
 Drop photos from your desktop or paste an image into Generation to append it. Click a photo to inspect it or use its swap button to replace it. You can drag to reorder on the main page or within the picker. Drag a library photo onto a slot to fill it.
 
@@ -31,4 +33,4 @@ For a custom comparison, generate once with each model. Change only the model be
 
 This is an interface to the private Char 5 pilot. It needs that experiment's checkpoints, evaluation scripts, reference library, Sapiens2 face pass and Muse restoration script. They are outside Git. Set `PAIR_TEST_WORK` to the pilot's `v5/refine/play` folder if needed. Start `scripts/ideogram_pair_editor/generation/start.sh` alongside Pair Studio (8676), the Toolkit queue (8675), and Image Studio (7860). The renderer binds only to 127.0.0.1 on port 8678. Open [Pair Studio](http://127.0.0.1:8676/descriptions) and click **Test**.
 
-Uploaded photos and imported custom views are stored as local RGB PNGs in the pilot's uploads directory, including after canceling a selection. Originals referenced by library ID stay in place. Outputs, settings and comparison scores stay under the private runs directory. The picker accepts still JPEG, PNG and WebP files up to 20 MiB and 32 MP with one clear face for new scenes. In edit mode, uploads can also contain non-portrait subjects. Those uploads appear only in the edit picker. Clearing the picker does not delete files.
+Uploaded photos and imported custom views are stored as local RGB PNGs in the pilot's uploads directory, including after canceling a selection. Originals referenced by library ID stay in place. Outputs, settings and comparison scores stay under the private runs directory. The picker accepts still JPEG, PNG and WebP files up to 20 MiB and 32 MP. In edit mode, uploads can also contain non-portrait subjects. Those uploads appear only in the edit picker. Clearing the picker does not delete files.

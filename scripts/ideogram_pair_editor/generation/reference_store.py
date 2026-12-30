@@ -26,15 +26,15 @@ upload_lock = threading.Lock()
 
 def uploaded():
     files = sorted(
-        UPLOADS.glob("[ue]*.png"), key=lambda p: p.stat().st_mtime, reverse=True
+        UPLOADS.glob("[ueb]*.png"), key=lambda p: p.stat().st_mtime, reverse=True
     )
-    return [p.stem for p in files if re.fullmatch("[ue][0-9a-f]{24}", p.stem)]
+    return [p.stem for p in files if re.fullmatch("[ueb][0-9a-f]{24}", p.stem)]
 
 
 def photo(key):
     if isinstance(key, str):
         path = LIBRARY.get(key)
-        if re.fullmatch("[ue][0-9a-f]{24}", key):
+        if re.fullmatch("[ueb][0-9a-f]{24}", key):
             path = UPLOADS / (key + ".png")
         if path and path.is_file() and not path.is_symlink():
             return path
@@ -49,7 +49,8 @@ def ordered(keys, *, edit=False):
         raise ValueError(
             "Use Edit photo 1 for edit uploads, or upload a portrait in New scene."
         )
-    if len(set(paths)) != len(paths):
+    # The same uploaded pixels can be saved under different roles.
+    if len({k[1:] if k.startswith(("b", "u", "e")) else k for k in keys}) != len(paths):
         raise ValueError("Select each reference only once.")
     return paths
 
@@ -64,7 +65,7 @@ def thumbnail(key):
         return out.getvalue()
 
 
-def validate_face(im):
+def has_face(im):
     import cv2 as cv
     import numpy as np
 
@@ -74,13 +75,18 @@ def validate_face(im):
     factor = min(1, 1600 / max(im.size))
     if factor < 1:
         arr = cv.resize(arr, None, fx=factor, fy=factor, interpolation=cv.INTER_AREA)
-    if Detector(with_sface=False).detect(arr, ignore_weak_distractors=True) is None:
-        raise ValueError(
-            "Could not isolate one face. Try a closer shot with a clear face."
-        )
+    return (
+        Detector(with_sface=False).detect(arr, ignore_weak_distractors=True) is not None
+    )
 
 
-def upload(body, *, edit=False):
+def identity_refs(case):
+    """Preserve the original order while leaving scenery out of face guidance."""
+    backgrounds = case.get("backgrounds", ())
+    return [path for i, path in enumerate(case["refs"], 1) if i not in backgrounds]
+
+
+def upload(body, *, edit=False, background=False):
     with upload_lock:
         try:
             with Image.open(
@@ -98,14 +104,13 @@ def upload(body, *, edit=False):
             raise ValueError("Upload a readable JPEG, PNG or WebP photo.") from exc
         im.thumbnail((4096, 4096), Image.Resampling.LANCZOS)
         im.info.clear()
-        key = ("e" if edit else "u") + hashlib.sha256(
-            str(im.size).encode() + im.tobytes()
-        ).hexdigest()[:24]
+        digest = hashlib.sha256(str(im.size).encode() + im.tobytes()).hexdigest()[:24]
         UPLOADS.mkdir(mode=0o700, exist_ok=True)
+        if not edit and not background and not (UPLOADS / f"u{digest}.png").exists():
+            background = not has_face(im)
+        key = ("e" if edit else "b" if background else "u") + digest
         target = UPLOADS / (key + ".png")
         if not target.exists():
-            if not edit:
-                validate_face(im)
             with tempfile.NamedTemporaryFile(dir=UPLOADS, delete=False) as tmp:
                 try:
                     im.save(tmp, "PNG")
