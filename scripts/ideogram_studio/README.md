@@ -23,6 +23,26 @@ systemctl --user restart image-studio
 
 On hosts without the systemd user service, restart Image Studio with its normal launcher. Install UI dependencies and rebuild the AI Toolkit UI after updating this checkout. The new Gradio endpoint takes the nine `generate_loras` inputs followed by `match_size` and `snapback` booleans. It shares the original queue. Text-only requests keep their existing endpoints.
 
+## On-demand GPU handoff
+
+The custom Image Studio checkout also needs the chat handoff for Pair Studio.
+If `local_ui.py` already has `check_render_slot`, this update is installed.
+Otherwise, after the Generate edit patch, run the following while both queues
+are idle. This patch targets the custom application with `/prepare_pairs`.
+
+```sh
+handoff="$PWD/scripts/ideogram_studio/gpu-handoff.patch"
+git -C "$STUDIO" apply --check "$handoff"
+git -C "$STUDIO" apply "$handoff"
+(cd "$STUDIO" && PYTHONPATH=src .venv/bin/python -m unittest test_pair_residency)
+systemctl --user restart image-studio ideogram-pair-editor char5-test-studio
+```
+
+Chat and Magic Prompt release idle Muse before allocating their weights.
+They reuse the loaded encoder until another model needs the GPU. Pair Studio
+reserves the device during rendering and Muse startup using a lock in the
+user runtime directory. Run the services under the same Linux user.
+
 ## Live tests
 
 With both services running locally and the GPU available, run the following from the AI Toolkit root. Tests use synthetic images, run real inference and remove their generated results. Set `AITK_TEST_LORA` to a local Ideogram LoRA path to include the adapter test. Supply `AI_TOOLKIT_AUTH` if the UI requires it.

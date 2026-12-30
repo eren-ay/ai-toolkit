@@ -48,7 +48,6 @@ STYLES = {
     "char-4": "Illustration",
     "char-5": "Photo",
 }
-UNIT = muse_server.UNIT
 PORT = 8676
 lock = threading.Lock()
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
@@ -279,15 +278,6 @@ def view_crop(
     return Response(buf.getvalue(), media_type="image/png")
 
 
-def running():
-    return (
-        subprocess.run(
-            ["systemctl", "--user", "is-active", "--quiet", UNIT], check=False
-        ).returncode
-        == 0
-    )
-
-
 def records(db):
     options = sel.choices(db)
     return [
@@ -323,7 +313,7 @@ def state():
             "pairs": records(db),
             "choices": sel.choices(db),
             "fixed": dict(db.execute("SELECT folder,name FROM fixed_refs")),
-            "running": running(),
+            "running": muse_server.running(),
             "muse_backend": "vLLM · Muse Glimmer 1.5 NVFP4 · DFlash-2",
             "splits": dict(db.execute("SELECT * FROM splits")),
         }
@@ -418,74 +408,11 @@ def split(folder: str, holdout: bool):
     return {"ok": True}
 
 
-def prepare_muse_gpu():
-    """Run after earlier Image Studio jobs, before reserving GPU 0 for Muse."""
-    from gradio_client import Client
-
-    try:
-        with closing(
-            Client(
-                "http://127.0.0.1:7860/",
-                token=False,
-                verbose=False,
-                download_files=False,
-                httpx_kwargs={"timeout": 180, "trust_env": False},
-            )
-        ) as studio:
-            if studio.predict(api_name="/prepare_pairs") != "ready":
-                raise RuntimeError("Unexpected Image Studio response")
-    except Exception as exc:
-        raise HTTPException(
-            503,
-            "Image Studio could not release GPU 0. Check port 7860 and any active generation.",
-        ) from exc
-
-
 def wake():
-    ensure_muse()
-    analysis_cache.configure(WORK, MUSE)
-
-
-def ensure_muse():
     if os.getenv("PAIR_SAM_GPU", "1") != "1":
         subject.stop()
-    if not running():
-        if muse_server.port_busy():
-            raise HTTPException(
-                503,
-                "Port 8000 is already occupied outside muse15-dflash. Check the local server before starting Muse.",
-            )
-        prepare_muse_gpu()
-        subprocess.run(
-            [
-                "systemd-run",
-                "--user",
-                "--collect",
-                "--unit=" + UNIT,
-                "--working-directory=" + str(HERE),
-                str(HERE / "start-muse.sh"),
-            ],
-            check=True,
-        )
-    # vLLM's systemd unit becomes active before model loading and CUDA graph
-    # capture finish. Also wait when reconnecting after a Pair Studio restart.
-    deadline = time.monotonic() + 600
-    while time.monotonic() < deadline:
-        try:
-            muse_server.metadata(MUSE)
-            return
-        except (TypeError, KeyError, ValueError) as exc:
-            raise HTTPException(
-                503,
-                "Expected Muse Glimmer 1.5 NVFP4 at port 8000. Check the model and context.",
-            ) from exc
-        except OSError:
-            if not running():
-                break
-            time.sleep(1)
-    raise HTTPException(
-        503, "Muse vLLM could not start. Check GPU 0 and the muse15-dflash service log."
-    )
+    muse_server.ensure_muse()
+    analysis_cache.configure(WORK, MUSE)
 
 
 @app.post("/suggest")
@@ -531,23 +458,23 @@ def draft_status():
     return {"stage": batch.stage}
 
 
+@app.post("/wake")
+def start_for_prompt():
+    if not lock.acquire(False):
+        raise HTTPException(409, "Wait for the current edit to finish.")
+    try:
+        muse_server.ensure_muse()
+        return {"ok": True}
+    finally:
+        lock.release()
+
+
 @app.post("/unload")
 def unload():
     if not lock.acquire(False):
         raise HTTPException(409, "Wait for the current edit to finish.")
     try:
-        if running():
-            try:
-                muse_server.metadata()
-                idle = muse_server.idle()
-            except (OSError, KeyError, ValueError, TypeError, IndexError) as exc:
-                raise HTTPException(
-                    409,
-                    "Cannot verify that the shared Muse server is idle. Retry after startup.",
-                ) from exc
-            if not idle:
-                raise HTTPException(409, "Muse is serving another request. Wait for it to finish.")
-            subprocess.run(["systemctl", "--user", "stop", UNIT], check=True)
+        muse_server.stop_idle()
         return {"ok": True}
     finally:
         lock.release()

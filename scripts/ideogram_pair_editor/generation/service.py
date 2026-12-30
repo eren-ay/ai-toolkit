@@ -9,22 +9,18 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-import studio_prompts as prompts
-from backend import CASES, MODELS, P, description, execute, recipe, running, store
-from gpu import exclusive
+from backend import CASES, MODELS, P, description, execute, recipe, store
+from gpu import check, request_muse
 from job_progress import Activity
+
+import studio_prompts as prompts
+from muse_server import running
 
 
 def expand(case, brief):
-    with exclusive(progress):
-        progress("Loading Magic Prompt and expanding the instruction…")
-        try:
-            return prompts.magic(case, brief)
-        finally:
-            progress("Unloading Magic Prompt…")
-            with prompts.client() as client:
-                if client.predict(api_name="/prepare_pairs") != "ready":
-                    raise RuntimeError("Image Studio could not release the GPU.")
+    check()
+    progress("Requesting Magic Prompt from Image Studio…")
+    return prompts.magic(case, brief)
 
 
 STATIC = Path(__file__).resolve().parent
@@ -60,8 +56,6 @@ def worker(j, m, c, handle, instruction=None):
             if isinstance(ex, (ValueError, RuntimeError))
             else "Generation failed. See the local log for " + j.name + "."
         )
-        if (j / "done.json").is_file():
-            s = "Image saved, but Muse could not restart. Check the local Muse service."
     finally:
         activity.finish(s, failed=failed)
         handle.close()
@@ -115,13 +109,9 @@ def records():
 
 
 def ask_muse(case, brief, allow_start, mode="muse", expansion=None):
-    if not running():
-        if not allow_start:
-            raise RuntimeError("Allow GPU access to start Muse.")
-        from gpu import restore
-
-        progress("Starting Muse and loading its weights…")
-        restore()
+    if not allow_start and not running():
+        raise RuntimeError("Allow GPU access to start Muse.")
+    request_muse(progress)
     progress("Muse is writing the prompt from your images…")
     return prompts.draft(mode, case, brief, expansion)
 
@@ -130,7 +120,7 @@ def preview(mode, c, d):
     if mode == "direct":
         return prompts.direct(c)
     if mode in ("magic", "combined") and d.get("pause") is not True:
-        raise ValueError("Allow an idle Muse pause for Magic Prompt.")
+        raise ValueError("Allow GPU access for Magic Prompt.")
     handle = reserve()
     if not handle:
         raise RuntimeError("GPU busy. Wait for the current job.")

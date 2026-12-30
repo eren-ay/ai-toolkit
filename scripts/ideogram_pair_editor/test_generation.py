@@ -5,15 +5,54 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
+from PIL import Image
+
+from generation import gpu
 from generation.job_progress import Activity, report
 from generation.model_choice import configure_adapter
-from PIL import Image
+
+
+class HandoffTests(unittest.TestCase):
+    def setUp(self):
+        tmp = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, XDG_RUNTIME_DIR=tmp))
+        self.enterContext(patch.object(gpu, "check"))
+        self.enterContext(patch.object(gpu.muse, "running", return_value=True))
+        self.handoff = self.enterContext(patch.object(gpu, "handoff"))
+        self.release = self.enterContext(patch.object(gpu.muse, "prepare_muse_gpu"))
+        self.room = self.enterContext(patch.object(gpu, "room", return_value=30000))
+
+    def test_no_automatic_reload_on_success_or_failure(self):
+        with (
+            gpu.exclusive(Mock()),
+            self.assertRaisesRegex(RuntimeError, "GPU 0 is busy"),
+            gpu.exclusive(Mock()),
+        ):
+            self.fail("Concurrent renderer admitted")
+        with self.assertRaisesRegex(ValueError, "failed render"), gpu.exclusive(Mock()):
+            raise ValueError("failed render")
+        self.release.assert_not_called()
+        self.assertEqual(self.handoff.call_args_list, [call("unload"), call("unload")])
+
+    def test_release_weights_when_needed_then_wake_only_for_prompt(self):
+        self.room.side_effect = [22000, 30000]
+        with gpu.exclusive(Mock()):
+            self.release.assert_called_once()
+        self.handoff.assert_called_once_with("unload")
+        gpu.request_muse(Mock())
+        self.assertEqual(self.handoff.call_args_list, [call("unload"), call("wake")])
+
+    def test_busy_muse_blocks_handoff(self):
+        self.handoff.side_effect = RuntimeError("busy")
+        with self.assertRaisesRegex(RuntimeError, "busy"), gpu.exclusive(Mock()):
+            self.fail("Busy Muse was interrupted")
+        self.release.assert_not_called()
 
 
 class ProgressTests(unittest.TestCase):
-    def test_child_steps_end_when_muse_restarts(self):
+    def test_child_steps_end_when_saving(self):
         activity = Activity()
         with tempfile.TemporaryDirectory() as tmp:
             job = Path(tmp)
@@ -27,9 +66,9 @@ class ProgressTests(unittest.TestCase):
             self.assertEqual(
                 (data["status"], data["step"], data["total"]), ("Generating", 4, 12)
             )
-            activity.update("Reloading Muse")
+            activity.update("Saving image")
             self.assertNotIn("step", activity.snapshot())
-            self.assertEqual(activity.snapshot()["status"], "Reloading Muse")
+            self.assertEqual(activity.snapshot()["status"], "Saving image")
             activity.finish("Complete")
             self.assertFalse(activity.snapshot()["busy"])
 

@@ -19,6 +19,7 @@ import analysis_cache
 import detail_views
 import garment
 import image_facts
+import muse_server
 import visual_checks
 from muse_server import CONTEXT, MAX_IMAGES, MODEL, MUSE
 
@@ -201,6 +202,9 @@ def magic_caption(reference, prompt):
                     httpx_kwargs={"timeout": 180, "trust_env": False},
                 )
             ) as client:
+                # We already own Pair Studio's inference lock. Hand off here
+                # instead of asking Image Studio to reacquire it over HTTP.
+                muse_server.stop_idle()
                 reply = client.predict(
                     {"text": prompt, "files": [handle_file(str(path))]},
                     True,
@@ -217,11 +221,14 @@ def magic_caption(reference, prompt):
                 text = text[0]
             if isinstance(text, dict):
                 text = text["text"]
-            return normalize(json.loads(text[text.index("{") : text.rindex("}") + 1]))
+            draft = normalize(json.loads(text[text.index("{") : text.rindex("}") + 1]))
     except Exception as exc:
         raise MagicError(
             "Magic Prompt failed. Check Image Studio on port 7860 and available GPU memory. No draft was saved."
         ) from exc
+    # Only a valid expansion advances to the requested Muse verification.
+    muse_server.ensure_muse()
+    return draft
 
 
 def inspect_detail(reference, target, photos, note, phase):

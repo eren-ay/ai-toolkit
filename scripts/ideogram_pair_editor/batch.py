@@ -239,6 +239,9 @@ class Queue:
                         break
                     row["state"] = "working"
                 try:
+                    if consecutive and self.magic_prompt and self.action != "scan":
+                        # A failed expansion may have left Magic Prompt resident.
+                        self.wake()
                     if self.action == "scan":
                         visual.analyze(
                             self.db, self.file(row["name"]), row["view"], row["key"]

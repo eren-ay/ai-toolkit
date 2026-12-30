@@ -4,7 +4,7 @@ const labels = { direct: 'Direct', muse: 'Muse', magic: 'Magic Prompt', combined
 const hints = {
   direct: 'Use the scene as written. Preset examples keep their original instructions.',
   muse: 'Muse reads the photos and scene brief to draft the five fields.',
-  magic: 'Magic Prompt expands the brief with your photos. Allow a Muse pause below.',
+  magic: 'Magic Prompt expands the brief with your photos. Allow GPU access below.',
   combined: 'Magic Prompt drafts the edit, then Muse checks it against the photos and brief.',
 };
 const opts = new URLSearchParams(location.search);

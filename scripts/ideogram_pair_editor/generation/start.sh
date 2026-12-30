@@ -7,7 +7,7 @@ cd "$here/../../.."
 export PAIR_TEST_WORK="${PAIR_TEST_WORK:-$PWD/datasets/character-consistency/pilots/char5-multi/v5/refine/play}"
 export R="$(dirname "$PAIR_TEST_WORK")"
 export E="$(dirname "$(dirname "$R")")/eval"
-for file in "$R"/{models.json,scenes.json,restore.sh} "$E/render.py"; do
+for file in "$R"/{models.json,scenes.json} "$E/render.py"; do
   [[ -f "$file" ]] || { echo "Missing private experiment file $file" >&2; exit 1; }
 done
 mkdir -p "$PAIR_TEST_WORK/runs"

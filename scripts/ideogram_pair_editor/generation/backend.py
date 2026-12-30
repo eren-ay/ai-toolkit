@@ -3,13 +3,12 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from urllib.request import urlopen
 
-import muse_server as muse
 import reference_store as store
 import render
 import scene
 from PIL import Image
+
 from studio_prompts import scene_roles
 
 P = Path(os.environ["PAIR_TEST_WORK"]).resolve()
@@ -112,41 +111,6 @@ def recipe(data):
     return m, c
 
 
-def check():
-    def api(route):
-        return json.load(urlopen("http://127.0.0.1:8675/api/" + route, timeout=5))
-
-    if any(
-        "0" in j["gpu_ids"].split(",") for j in api("jobs?only_active=true")["jobs"]
-    ) or any(q["gpu_ids"] == "0" and q["is_running"] for q in api("queue")["queues"]):
-        raise RuntimeError(
-            "GPU 0 is reserved by the training queue. Try again after training."
-        )
-
-
-def running():
-    return (
-        subprocess.run(
-            ["systemctl", "--user", "is-active", "--quiet", muse.UNIT], check=False
-        ).returncode
-        == 0
-    )
-
-
-def room():
-    return int(
-        subprocess.check_output(
-            [
-                "nvidia-smi",
-                "-i",
-                "0",
-                "--query-gpu=memory.free",
-                "--format=csv,noheader,nounits",
-            ]
-        )
-    )
-
-
 def execute(job, m, c, update):
     if c.get("task") != "edit":
         # A body-only mask can guide the scene without supplying a usable face.
@@ -162,7 +126,6 @@ def execute(job, m, c, update):
     (job / "scenes.json").write_text(json.dumps([c], indent=2))
     update("Checking images and model settings…")
     scene.signature(c, path[m])
-    check()
     env = dict(os.environ, PAIR_WORK=str(job / "cache"), R=str(R), E=str(E))
     with (job / "run.log").open("a") as log:
 

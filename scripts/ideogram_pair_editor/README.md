@@ -256,13 +256,12 @@ the main instruction with garment names, colors and layering and backs up a
 missing clothing operation in the content changes. Review small accessories,
 exposure-dependent shades and occluded limbs before approving.
 
-Muse stays warm between drafts. Unload it from the Review screen before
-training. The next request starts it again. Before a cold start, Image Studio
-on port 7860 releases image weights and, when needed for startup, the Heretic
-encoder. Magic Prompt stages its adapter in RAM and keeps the token lookup
-table there while sharing GPU 0. Image generation releases idle Muse and
-restores the image modules. A running comparison or busy shared server
-blocks that handoff. For diagnostics check `journalctl --user -u ideogram-pair-editor`
+Muse loads when requested and stays warm until another model needs GPU 0.
+Unload it from Review before training. Image Studio on port 7860 releases
+its models before Muse starts. Chat, Magic Prompt and image generation
+release idle Muse first. A combined draft switches back to Muse for the
+requested verification step. Finishing a render never restarts Muse.
+A busy model blocks the switch. For diagnostics check `journalctl --user -u ideogram-pair-editor`
 and `journalctl --user -u muse15-dflash`.
 
 LaMa runs on demand in a separate process and releases its GPU context after each

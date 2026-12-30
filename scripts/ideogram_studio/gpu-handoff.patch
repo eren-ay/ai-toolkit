@@ -1,0 +1,253 @@
+--- a/local_ui.py
++++ b/local_ui.py
+@@ -1,5 +1,6 @@
+ """Shared local Image, Chat and Extract interface for Ideogram and H3."""
+
++import fcntl
+ import gc
+ import json
+ import logging
+@@ -281,6 +282,20 @@
+     )
+
+
++def check_render_slot():
++    """Pair Studio queues /prepare_pairs behind in-flight Image Studio calls.
++    Reject new loads while it is starting Muse or running its own renderer.
++    """
++    runtime = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}"))
++    try:
++        with (runtime / "pair-studio-render.lock").open("r") as handle:
++            fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
++    except FileNotFoundError:
++        return
++    except BlockingIOError as error:
++        raise gr.Error("Pair Studio is using GPU 0. Wait for the current request to finish.") from error
++
++
+ def muse_active():
+     return subprocess.run(
+         ["systemctl", "--user", "is-active", "--quiet", "muse15-dflash.service"],
+@@ -308,24 +323,6 @@
+             raise gr.Error("Could not reach Pair Studio to release Muse on GPU 0.") from error
+
+
+-def pair_embedding(encoder, *, shared):
+-    """Keep only the Qwen token lookup table in RAM while vLLM owns GPU 0."""
+-    from accelerate.hooks import AlignDevicesHook, add_hook_to_module, remove_hook_from_module
+-
+-    if not isinstance(encoder, torch.nn.Module):
+-        return
+-    table = encoder.get_input_embeddings()
+-    if shared and table.weight.is_cuda and not hasattr(table, "_hf_hook"):
+-        # Integer lookup is exact. Copy the selected rows back, never the 1.16 GiB table.
+-        device = table.weight.device
+-        add_hook_to_module(table, AlignDevicesHook(execution_device="cpu", io_same_device=True))
+-        table._pair_restore_device = device
+-    elif not shared and hasattr(table, "_pair_restore_device"):
+-        remove_hook_from_module(table)
+-        table.to(table._pair_restore_device)
+-        del table._pair_restore_device
+-
+-
+ class LocalIdeogram:
+     def __init__(self):
+         self.pipeline: Ideogram4_6Pipeline | None = None
+@@ -342,25 +339,15 @@
+
+     def prepare_pairs(self):
+         """Called in the shared Gradio queue before Muse acquires GPU 0."""
+-        if self.pipeline is not None and self.pipeline.config.weights_repo != ENCODERS.get("Heretic"):
+-            self.clear_pipeline()
+-        if self.pipeline is None:
+-            h3.release()
+-        else:
+-            # Magic Prompt uses only the encoder, tokenizer and caption verifier.
+-            self.pipeline.conditional_transformer = None
+-            self.pipeline.autoencoder = None
+-            pair_embedding(self.pipeline.text_encoder, shared=True)
+-            gc.collect()
+-            torch.cuda.empty_cache()
+-            # vLLM needs temporary conversion buffers during a cold DFlash load.
+-            # This endpoint is called once per server start, never per draft.
+-            if torch.cuda.is_available() and torch.cuda.mem_get_info()[0] < 26 * 2**30:
+-                self.clear_pipeline()
+-        LOGGER.info("GPU 0 ready for Muse. Retained Heretic encoder: %s", self.pipeline is not None)
++        # Muse and the full chat adapter cannot safely share the 5090.
++        # This queued call is made only when another model needs the device.
++        self.clear_pipeline()
++        h3.release()
++        LOGGER.info("GPU 0 released for Pair Studio")
+         return "ready"
+
+     def prepare_h3(self, progress):
++        check_render_slot()
+         release_muse()
+         if self.pipeline is not None:
+             progress(0.02, desc="Releasing Ideogram")
+@@ -369,28 +356,26 @@
+     def load_pipeline(self, encoder, progress, *, text_only=False):
+         if encoder not in ENCODERS:
+             raise gr.Error("Select an available Qwen encoder.")
++        check_render_slot()
+         weights = ENCODERS[encoder]
+-        if not text_only:
++        if not text_only or muse_active():
++            progress(0.02, desc="Checking GPU availability and releasing idle Muse")
+             release_muse()
+         if self.pipeline is not None and self.pipeline.config.weights_repo != weights:
+             self.clear_pipeline()
+         if self.pipeline is None:
+-            if not (text_only and muse_active()):
+-                h3.release()
++            h3.release()
+             progress(0.15, desc=f"Loading {encoder} encoder" if text_only else f"Loading Ideogram with the {encoder} encoder")
+             config = Ideogram4_6PipelineConfig(weights_repo=weights)
+             self.pipeline = Ideogram4_6Pipeline.from_pretrained(
+                 config=config, device="cuda", dtype=torch.bfloat16, text_only=text_only
+             )
+             if text_only:
+-                if muse_active():
+-                    pair_embedding(self.pipeline.text_encoder, shared=True)
+-                # Return temporary NF4 loader buffers to the shared device.
++                # Return temporary NF4 loader buffers before loading Magic Prompt.
+                 torch.cuda.empty_cache()
+             LOGGER.info("Loaded %s from %s, text only: %s", encoder, weights, text_only)
+         elif not text_only and self.pipeline.conditional_transformer is None:
+             progress(0.15, desc="Restoring Ideogram image weights")
+-            pair_embedding(self.pipeline.text_encoder, shared=False)
+             self.pipeline.ensure_image_modules()
+             LOGGER.info("Restored image modules with the existing %s encoder", encoder)
+         return self.pipeline
+--- a/test_pair_residency.py
++++ b/test_pair_residency.py
+@@ -1,5 +1,9 @@
+ """Offline checks for the shared 5090 and the Heretic encoder."""
++import fcntl
+ import io
++import os
++import tempfile
++from pathlib import Path
+ import unittest
+ from unittest.mock import Mock, patch
+ from urllib.error import HTTPError
+@@ -11,71 +15,51 @@
+
+
+ class PairResidency(unittest.TestCase):
+-    def test_text_only_restore_and_park(self):
++    def test_chat_releases_muse_then_reuses_heretic_until_handoff(self):
+         runner = local_ui.LocalIdeogram()
+-        token, encoder = object(), object()
++        pipe = Mock(conditional_transformer=None)
++        pipe.config.weights_repo = "test"
+         with (
+             patch.dict(local_ui.ENCODERS, Heretic="test"),
+             patch.object(local_ui, "release_muse") as release,
+-            patch.object(local_ui, "muse_active", return_value=True),
++            patch.object(local_ui, "muse_active", side_effect=[True, False]),
+             patch.object(local_ui.h3, "release") as release_h3,
+-            patch.object(pipeline, "_load_qwen3_vl", return_value=(token, encoder)) as load,
+-            patch.object(pipeline.Ideogram4_6Pipeline, "_image_modules",
+-                         side_effect=[("transformer", "vae"), ("restored", "vae")]) as image,
+-            patch.object(pipeline, "get_latent_norm", return_value=(Mock(), Mock())),
++            patch.object(pipeline.Ideogram4_6Pipeline, "from_pretrained", return_value=pipe) as load,
+             patch.object(torch.cuda, "empty_cache"),
+-            patch.object(torch.cuda, "is_available", return_value=True),
+-            patch.object(torch.cuda, "mem_get_info", return_value=(28 * 2**30, 32 * 2**30)),
+         ):
+-            pipe = runner.load_pipeline("Heretic", Mock(), text_only=True)
++            self.assertIs(runner.load_pipeline("Heretic", Mock(), text_only=True), pipe)
++            release.assert_called_once()
+             runner.magic = magic = object()
+-            self.assertIsNone(pipe.conditional_transformer)
+-            self.assertIsNone(pipe.autoencoder)
+-            release_h3.assert_not_called()
+-            image.assert_not_called()
+-            release.assert_not_called()
+-            self.assertIs(runner.load_pipeline("Heretic", Mock()), pipe)
+-            self.assertEqual(pipe.conditional_transformer, "transformer")
+-            self.assertEqual(runner.prepare_pairs(), "ready")
+-            self.assertIsNone(pipe.conditional_transformer)
+-            self.assertIsNone(pipe.autoencoder)
+-            runner.load_pipeline("Heretic", Mock(), text_only=True)
++            self.assertIs(runner.load_pipeline("Heretic", Mock(), text_only=True), pipe)
+             self.assertIs(runner.magic, magic)
+-            self.assertIs(runner.pipeline.text_encoder, encoder)
++            release.assert_called_once()
+             self.assertIs(runner.load_pipeline("Heretic", Mock()), pipe)
+-            self.assertEqual(pipe.conditional_transformer, "restored")
+-            self.assertEqual(release.call_count, 2)
++            pipe.ensure_image_modules.assert_called_once()
+             load.assert_called_once()
++            self.assertEqual(runner.prepare_pairs(), "ready")
++            self.assertIsNone(runner.pipeline)
++            self.assertIsNone(runner.magic)
++            self.assertEqual(release_h3.call_count, 2)
+
+-    def test_cold_muse_conversion_headroom(self):
++    def test_busy_muse_does_not_load_chat_weights(self):
+         runner = local_ui.LocalIdeogram()
+-        runner.pipeline = Mock(text_encoder=object())
+-        runner.pipeline.config.weights_repo = local_ui.ENCODERS.get("Heretic")
+-        runner.magic = object()
+         with (
+-            patch.object(torch.cuda, "is_available", return_value=True),
+-            patch.object(torch.cuda, "mem_get_info", return_value=(23 * 2**30, 32 * 2**30)),
+-            patch.object(torch.cuda, "empty_cache"),
++            patch.object(local_ui, "muse_active", return_value=True),
++            patch.object(local_ui, "release_muse", side_effect=gr.Error("busy")),
++            patch.object(pipeline.Ideogram4_6Pipeline, "from_pretrained") as load,
++            self.assertRaises(gr.Error),
+         ):
+-            self.assertEqual(runner.prepare_pairs(), "ready")
+-        self.assertIsNone(runner.pipeline)
+-        self.assertIsNone(runner.magic)
++            runner.load_pipeline("Heretic", Mock(), text_only=True)
++        load.assert_not_called()
+
+-    @unittest.skipUnless(torch.cuda.is_available(), "CUDA required")
+-    def test_shared_embedding_keeps_values_and_restores_device(self):
+-        encoder = torch.nn.Module()
+-        table = torch.nn.Embedding(5, 16, device="cuda", dtype=torch.bfloat16)
+-        encoder.get_input_embeddings = lambda: table
+-        ids = torch.tensor([[1, 2, 3]], device="cuda")
+-        with torch.no_grad():
+-            original = table(ids)
+-            local_ui.pair_embedding(encoder, shared=True)
+-            self.assertEqual(table.weight.device.type, "cpu")
+-            self.assertTrue(torch.equal(table(ids), original))
+-            local_ui.pair_embedding(encoder, shared=False)
+-            self.assertTrue(table.weight.is_cuda)
+-            self.assertFalse(hasattr(table, "_hf_hook"))
+-            self.assertTrue(torch.equal(table(ids), original))
++    def test_render_lock(self):
++        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ, XDG_RUNTIME_DIR=folder):
++            local_ui.check_render_slot()
++            with (Path(folder) / "pair-studio-render.lock").open("a") as handle:
++                fcntl.flock(handle, fcntl.LOCK_EX)
++                with self.assertRaises(gr.Error):
++                    local_ui.check_render_slot()
++            local_ui.check_render_slot()
+
+     def test_busy_muse_does_not_load_image_weights(self):
+         runner = local_ui.LocalIdeogram()
+--- a/IMAGE_STUDIO.md
++++ b/IMAGE_STUDIO.md
+@@ -81,10 +81,9 @@
+
+ ### Pair Studio on GPU 0
+
+-Pair Studio calls the queued `/prepare_pairs` operation before launching Muse.
+-Image Studio releases the image transformer and VAE, keeping Heretic's encoder
+-and Magic Prompt adapter when already loaded. A cold chat loads just the encoder.
+-Muse and the shared encoder stay on the RTX 5090 throughout a draft. An image
+-request asks Pair Studio on port 8676 to stop idle Muse before restoring the
+-image modules. An active pair or batch blocks that switch. Pause the batch or
+-wait for the current edit to finish. Use `test_pair_residency` for offline checks.
++Models stay loaded between requests until another model needs the device.
++Pair Studio calls the queued `/prepare_pairs` operation before starting Muse or
++its local renderer. Image Studio then releases the encoder, adapter and image
++modules. Ideogram chat and Magic Prompt ask Pair Studio to release idle Muse
++before loading. Active requests block the switch. Generating an image does
++not restart Muse. Use `test_pair_residency` for offline checks.

@@ -1126,14 +1126,16 @@ class ReviewTests(unittest.TestCase):
         app = self.app
         # Exercise startup without contacting a real server or caching
         # observations from another test in this temporary workspace.
+        runtime = self.enterContext(tempfile.TemporaryDirectory())
+        self.enterContext(patch.dict(os.environ, XDG_RUNTIME_DIR=runtime))
         self.enterContext(patch.object(app.analysis_cache, "configure"))
         self.enterContext(patch.object(app.muse_server, "metadata"))
         self.enterContext(
             patch.object(app.muse_server, "port_busy", return_value=False)
         )
         with (
-            patch.object(app, "running", return_value=True),
-            patch.object(app, "prepare_muse_gpu") as park,
+            patch.object(app.muse_server, "running", return_value=True),
+            patch.object(app.muse_server, "prepare_muse_gpu") as park,
             patch.object(app.subprocess, "run") as start,
         ):
             app.wake()
@@ -1141,27 +1143,51 @@ class ReviewTests(unittest.TestCase):
             start.assert_not_called()
             with app.lock:
                 self.assertEqual(self.client.post("/unload").status_code, 409)
+                self.assertEqual(self.client.post("/wake").status_code, 409)
             start.assert_not_called()
         with (
-            patch.object(app, "running", return_value=False),
+            patch.object(app.muse_server, "running", return_value=False),
             patch.object(app.subprocess, "run") as start,
             patch("gradio_client.Client") as client,
         ):
+            with app.muse_server.render_lock():
+                self.assertEqual(self.client.post("/wake").status_code, 409)
+            client.assert_not_called()
             client.return_value.predict.return_value = "busy"
             with self.assertRaises(app.HTTPException):
                 app.wake()
             start.assert_not_called()
             client.return_value.predict.return_value = "ready"
-            app.wake()
+            self.assertEqual(self.client.post("/wake").json(), {"ok": True})
             client.return_value.predict.assert_called_with(api_name="/prepare_pairs")
             start.assert_called_once()
             self.assertIn("start-muse.sh", start.call_args.args[0][-1])
             self.assertIn("--unit=muse15-dflash", start.call_args.args[0])
 
+    def test_magic_handoff_needs_a_valid_draft_before_muse_verification(self):
+        import muse
+
+        with (
+            patch("gradio_client.Client") as client,
+            patch.object(muse.muse_server, "stop_idle") as stop,
+            patch.object(muse.muse_server, "ensure_muse") as wake,
+        ):
+            ref = Image.new("RGB", (256, 256))
+            client.return_value.predict.return_value = ([],)
+            with self.assertRaises(muse.MagicError):
+                muse.magic_caption(ref, "Test")
+            stop.assert_called_once()
+            wake.assert_not_called()
+            client.return_value.predict.return_value = (
+                [{"role": "assistant", "content": json.dumps(self.doc)}],
+            )
+            self.assertEqual(muse.magic_caption(ref, "Test"), self.doc)
+            wake.assert_called_once()
+
     def test_shared_muse_busy(self):
         app = self.app
         with (
-            patch.object(app, "running", return_value=True),
+            patch.object(app.muse_server, "running", return_value=True),
             patch.object(app.muse_server, "metadata"),
             patch.object(app.muse_server, "idle", return_value=False) as idle,
             patch.object(app.subprocess, "run") as stop,
