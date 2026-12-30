@@ -62,6 +62,53 @@ before RGB snapback. For example, a 2160 × 3840 first reference produces a
 1056 × 1920 render upscaled to 2160 × 3840. Manual output dimensions remain
 explicit and can exceed available VRAM. MiniMax H3 keeps its own sizing rules.
 
+## Qwen Image 2.1 in Image Studio
+
+The Qwen patch adds **Qwen Image 2.1 · Uncensored FP8** to the model selector
+on port 7860. It targets the custom Image Studio checkout after the reference
+memory patch. It uses the existing H3 ComfyUI worker on port 8190. The
+worker needs `TextEncodeQwenImage21` with image inputs, `UNETLoader`,
+`CLIPLoader`, `VAELoader` and the standard sampling nodes.
+
+With the queues idle, set `STUDIO` to the Image Studio checkout and run
+the following from the toolkit root. These commands use the existing
+sibling model directories. They leave existing files in place.
+
+```bash
+(
+  set -e
+  patch_file="$PWD/scripts/ideogram_studio/qwen-fp8.patch"
+  git -C "$STUDIO" apply --check "$patch_file"
+  source_dir="$STUDIO/../qwen-image-2.1/ComfyUI/models"
+  worker="$STUDIO/../h3-image/ComfyUI/models"
+  for model in diffusion_models/qwen-image-2.1-UC-fp8.safetensors \
+               text_encoders/qwen3vl_8b_int8_convrot.safetensors \
+               vae/qwen_image_2.1_vae_bf16.safetensors
+  do
+    test -f "$source_dir/$model"
+    test "$source_dir/$model" -ef "$worker/$model" ||
+      ln -s "$(realpath "$source_dir/$model")" "$worker/$model"
+  done
+  git -C "$STUDIO" apply "$patch_file"
+  cd "$STUDIO"
+  PYTHONPATH=src .venv/bin/python -m unittest test_qwen_backend test_h3 \
+    test_pair_residency test_local_ui_sizes test_refine test_chat_transfer \
+    test_extract test_image_loras test_rgba
+  systemctl --user restart image-studio
+)
+```
+
+Choose Qwen in **Image** or **Refine**. The next generation releases idle
+Muse and Ideogram weights. ComfyUI manages Qwen and H3 memory on demand.
+Pair Studio and Ideogram release the worker's weights through the shared
+queue when they need the GPU. Generation leaves Muse off.
+
+Qwen uses the direct instruction with ordered image tags. **Auto resolution**
+matches the first upload after a render of up to 2 MP. Manual sizes use a
+32-pixel grid up to 4 MP. Use the same manual size, seed and reference order
+for comparisons. The worker saves images and prompt metadata under
+`h3-image/outputs/Qwen21`. Keep local references, results and weights out of Git.
+
 ## Live tests
 
 With both services running locally and the GPU available, run the following from the AI Toolkit root. Tests use synthetic images, run real inference and remove their generated results. Set `AITK_TEST_LORA` to a local Ideogram LoRA path to include the adapter test. Supply `AI_TOOLKIT_AUTH` if the UI requires it.
