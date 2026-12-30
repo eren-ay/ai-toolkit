@@ -118,7 +118,7 @@ button:disabled {
 input {
   accent-color: var(--mint);
 }
-#go {
+#ask {
   width: 100%;
   background: var(--mint);
   color: #092c28;
@@ -511,4 +511,65 @@ summary {
   #comparison h2 {
     font-size: 15px;
   }
+}
+.renderActions {
+  margin-top: 12px;
+  align-items: stretch;
+}
+.renderActions button {
+  min-height: 42px;
+  white-space: normal;
+}
+#ask {
+  margin-top: 0;
+  flex: 1;
+  font-size: 14px;
+}
+#go {
+  width: 100%;
+  font-weight: 600;
+}
+#refs {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+#refs .tile {
+  height: 83px;
+}
+#slots {
+  max-width: none;
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
+  max-height: 38vh;
+  overflow-y: auto;
+  padding: 3px;
+}
+#slots .tile {
+  height: clamp(64px, 10vh, 92px);
+}
+#picker #library {
+  min-height: 105px;
+}
+#editResult {
+  color: var(--mint);
+}
+#status {
+  overflow-wrap: anywhere;
+}
+
+.consent {
+  margin-top: 10px;
+}
+#refs .tile span {
+  font-size: 10px;
+  padding: 2px 3px;
+}
+.methods {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+#recipe,
+#status {
+  margin: 5px 0;
+}
+#status {
+  font-weight: 600;
 }

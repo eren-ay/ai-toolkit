@@ -57,6 +57,28 @@ class RotaryPrecisionTest(unittest.TestCase):
 
 
 class ReferenceGuidanceTest(unittest.TestCase):
+    def test_ordered_generation_inputs_and_legacy_controls(self):
+        from unittest.mock import Mock
+        from PIL import Image
+
+        images = [str(i) for i in range(8)]
+        cfg = SimpleNamespace(
+            width=960, height=1344, num_inference_steps=12, guidance_scale=1.0,
+            latents=None, ctrl_img="0", ctrl_img_1="0", ctrl_img_2="1", ctrl_img_3="2",
+        )
+        model = Mock()
+        model.model.device = torch.device("cuda")
+        model.get_bucket_divisibility.return_value = 16
+        model.encode_reference_images.return_value = ("tokens", "grids")
+        for extra, expected in (({}, images[:3]), ({"reference_paths": images}, images)):
+            with patch.object(Image, "open", return_value=Image.new("RGB", (16, 16))) as opened:
+                Ideogram46Model.generate_single_image(
+                    model, lambda **kwargs: [None], cfg, None, None, None, extra
+                )
+                self.assertEqual([c.args[0] for c in opened.call_args_list], expected)
+                encoded = model.encode_reference_images.call_args.args[0][0]
+                self.assertEqual(len(encoded), len(expected))
+
     def sample(self, scale, references=True, steps=1, transformer=None):
         if transformer is None:
             transformer = small_transformer().eval()

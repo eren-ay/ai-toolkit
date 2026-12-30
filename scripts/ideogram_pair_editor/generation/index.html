@@ -35,7 +35,16 @@
           ><button id="random" title="Random seed">Shuffle</button>
         </div>
         <div class="row">
-          <label for="set">Reference photos</label
+          <label
+            >Task<select id="task">
+              <option value="scene">New scene</option>
+              <option value="edit">Edit photo 1</option>
+            </select></label
+          >
+          <button id="editResult" disabled>Edit result</button>
+        </div>
+        <div class="row">
+          <label for="set" id="refCount">Reference photos</label
           ><button class="accent" id="edit" disabled>Choose / upload</button>
         </div>
         <select aria-label="Reference presets" id="set" disabled>
@@ -48,17 +57,28 @@
         </select>
         <div id="refs"></div>
         <div class="row">
-          <label for="prompt">Scene prompt</label><button id="reset">Load example</button>
+          <label for="prompt" id="promptLabel">Your instruction</label
+          ><button id="reset">Load example</button>
         </div>
         <textarea
           id="prompt"
           maxlength="1800"
-          rows="5"
+          rows="4"
           placeholder="Describe clothing, pose, lighting and location."
         ></textarea>
+        <p id="problem" role="alert" hidden></p>
+        <label class="consent"
+          ><input type="checkbox" id="pause" />
+          <span>Allow generation to pause idle Muse and restore it afterward.</span></label
+        >
+        <div class="row renderActions">
+          <button id="ask" disabled>Ask Muse &amp; generate</button>
+        </div>
+        <p class="note" id="recipe"></p>
+        <p id="status" role="status">Loading…</p>
         <div class="row methods">
           <label
-            >Prompt mode<select id="method">
+            >Manual prompt mode<select id="method">
               <option value="direct">Direct</option>
               <option value="muse">Muse</option>
               <option value="magic">Magic Prompt</option>
@@ -75,16 +95,7 @@
             <button id="validate">Validate &amp; format</button><button id="undo">Reset edits</button>
           </div>
         </details>
-        <p id="problem" role="alert" hidden></p>
-        <label class="consent"
-          ><input type="checkbox" id="pause" />
-          <span
-            >Allow Magic Prompt and generation to pause idle Muse and restore it after each step.</span
-          ></label
-        >
-        <button id="go" disabled>Generate &amp; refine</button>
-        <p class="note">960 × 1344 · 12 steps · 640 px face pass</p>
-        <p id="status" role="status">Loading…</p>
+        <button id="go" disabled>Generate from JSON</button>
       </section>
       <section class="output">
         <div class="row heading">
@@ -143,7 +154,7 @@
         <h2 id="pickerTitle">Choose references</h2>
         <button id="cancel">Cancel</button><button id="apply" class="accent">Use photos</button>
       </div>
-      <p id="tip">Pick a slot, then a photo. Put the main face first. Use 1–3 photos of the same person.</p>
+      <p id="tip">Pick a slot, then a photo. Put the main face first. Use photos of the same person.</p>
       <div id="slots"></div>
       <div class="row actions">
         <button id="upload">Upload photos</button
@@ -156,7 +167,7 @@
       <p id="feedback" role="status"></p>
       <div id="library" aria-label="Reference library"></div>
       <p class="note">
-        Drop JPEG, PNG or WebP files here, up to 20 MB each. Multiple uploads start a new set. Files stay on
+        Drop JPEG, PNG or WebP files here, up to 20 MB each. Multiple uploads fill free slots. Files stay on
         this PC even after clearing or canceling.
       </p>
     </dialog>

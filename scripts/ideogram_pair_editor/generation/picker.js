@@ -3,7 +3,10 @@ let selected = [],
   slot = 0,
   uploading = false,
   exampleKey = 'garden_r3';
-const labelFor = (k) => (k.startsWith('u') ? '↑ ' + k.slice(1, 6) : k);
+const slotsFor = (keys) => Array.from({ length: Math.min(setup.maxRefs, keys.length + 1) }, (_, i) => i);
+const isEdit = () => $('task').value === 'edit';
+const uploadRoute = () => (isEdit() ? '/edit-upload' : '/upload');
+const labelFor = (k) => (/^[ue]/.test(k) ? '↑ ' + k.slice(1, 6) : k);
 function button(text, title, action) {
   const b = document.createElement('button');
   b.textContent = text;
@@ -27,12 +30,14 @@ function tile(key, title, action, badge) {
   return b;
 }
 function refs() {
+  $('refCount').textContent =
+    (isEdit() ? 'Source + references' : 'Reference photos') + ' · ' + selected.length + '/' + setup.maxRefs;
   const match = Object.keys(setup.presets).find((k) => setup.presets[k].refs.join() === selected.join());
   $('set').querySelector('[value="current"]').textContent = 'Custom · ' + selected.map(labelFor).join(' + ');
   $('set').value = match || 'current';
   if (match) exampleKey = match;
   $('refs').replaceChildren(
-    ...[0, 1, 2].map((i) => {
+    ...slotsFor(selected).map((i) => {
       const k = selected[i];
       return tile(
         k,
@@ -45,7 +50,10 @@ function refs() {
 }
 function openPicker(i, initial = selected) {
   draft = initial.slice();
-  slot = Math.min(i, draft.length, 2);
+  slot = Math.min(i, draft.length, setup.maxRefs - 1);
+  $('tip').textContent = isEdit()
+    ? 'Photo 1 is the source to edit. Add optional references and describe what to change.'
+    : 'Choose up to ' + setup.maxRefs + ' photos of one person. Put the main face first.';
   $('feedback').textContent = '';
   drawPicker();
   $('picker').showModal();
@@ -57,14 +65,14 @@ function choose(k) {
     else slot = at;
   } else {
     draft[slot] = k;
-    if (draft.length < 3) slot = draft.length;
-    else slot = (slot + 1) % 3;
+    if (draft.length < setup.maxRefs) slot = draft.length;
+    else slot = (slot + 1) % setup.maxRefs;
   }
   $('feedback').textContent = '';
   drawPicker();
 }
 function drawPicker() {
-  const slots = [0, 1, 2].map((i) => {
+  const slots = slotsFor(draft).map((i) => {
     const k = draft[i],
       group = document.createElement('div');
     const pick = tile(
@@ -104,7 +112,7 @@ function drawPicker() {
   $('choice').textContent = (draft[slot] ? 'Replace ' : 'Fill ') + 'slot ' + (slot + 1);
   $('apply').disabled = !draft.length || uploading;
   $('apply').textContent = 'Use ' + draft.length + (draft.length === 1 ? ' photo' : ' photos');
-  const keys = [...setup.uploads, ...setup.library];
+  const keys = [...setup.uploads.filter((k) => isEdit() || !k.startsWith('e')), ...setup.library];
   if ($('library').dataset.keys !== keys.join()) {
     $('library').dataset.keys = keys.join();
     $('library').replaceChildren(
@@ -121,8 +129,9 @@ function drawPicker() {
 async function uploadPhotos(files) {
   if (!files.length || uploading) return;
   const msg = $('feedback');
-  if (files.length > 3) {
-    msg.textContent = 'Choose up to three photos at a time.';
+  if (files.length > setup.maxRefs || (files.length > 1 && draft.length + files.length > setup.maxRefs)) {
+    msg.textContent =
+      'Up to ' + setup.maxRefs + ' photos. Remove photos or clear the slots before adding this batch.';
     return;
   }
   uploading = true;
@@ -132,8 +141,13 @@ async function uploadPhotos(files) {
     const keys = [];
     for (const file of files) {
       if (file.size > 20 * 1024 * 1024) throw Error('Choose a photo up to 20 MB.');
-      msg.textContent = 'Checking face ' + (keys.length + 1) + ' of ' + files.length + '…';
-      const res = await fetch('/upload', { method: 'POST', headers: { 'X-Local': setup.token }, body: file });
+      msg.textContent =
+        (isEdit() ? 'Adding image ' : 'Checking face ') + (keys.length + 1) + ' of ' + files.length + '…';
+      const res = await fetch(uploadRoute(), {
+        method: 'POST',
+        headers: { 'X-Local': setup.token },
+        body: file,
+      });
       if (res.status === 403) throw Error('Refresh Test Studio and try again.');
       const result = await res.json();
       if (!res.ok) throw Error(result.error || 'Upload failed.');
@@ -142,9 +156,9 @@ async function uploadPhotos(files) {
     }
     if (keys.length === 1) choose(keys[0]);
     else {
-      draft = keys;
-      slot = Math.min(draft.length, 2);
-      msg.textContent = 'New set selected. Check the order before applying.';
+      draft = [...new Set([...draft, ...keys])];
+      slot = Math.min(draft.length, setup.maxRefs - 1);
+      msg.textContent = 'Photos added. Check their order before applying.';
     }
   } catch (e) {
     msg.textContent = e.message;
@@ -156,7 +170,7 @@ async function uploadPhotos(files) {
   }
 }
 document.addEventListener('DOMContentLoaded', () => {
-  $('edit').onclick = () => openPicker(selected.length % 3);
+  $('edit').onclick = () => openPicker(selected.length % setup.maxRefs);
   $('picker').oncancel = (e) => {
     if (uploading) e.preventDefault();
   };

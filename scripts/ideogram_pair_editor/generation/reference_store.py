@@ -19,31 +19,36 @@ LIBRARY = {f"{i:03}": SOURCE / f"{i:03}.jpg" for i in range(1, 30)}
 # Keep exactly the same inputs and paths as the original evaluation presets.
 for key in ("004", "005", "008", "023", "026"):
     LIBRARY[key] = EVAL / f"{key}.jpg"
+MAX_REFS = 8
 LIMIT = 20 * 1024**2
 upload_lock = threading.Lock()
 
 
 def uploaded():
     files = sorted(
-        UPLOADS.glob("u*.png"), key=lambda p: p.stat().st_mtime, reverse=True
+        UPLOADS.glob("[ue]*.png"), key=lambda p: p.stat().st_mtime, reverse=True
     )
-    return [p.stem for p in files if re.fullmatch("u[0-9a-f]{24}", p.stem)]
+    return [p.stem for p in files if re.fullmatch("[ue][0-9a-f]{24}", p.stem)]
 
 
 def photo(key):
     if isinstance(key, str):
         path = LIBRARY.get(key)
-        if re.fullmatch("u[0-9a-f]{24}", key):
+        if re.fullmatch("[ue][0-9a-f]{24}", key):
             path = UPLOADS / (key + ".png")
         if path and path.is_file() and not path.is_symlink():
             return path
     raise ValueError("Unknown or missing reference. Select a different photo.")
 
 
-def ordered(keys):
-    if not isinstance(keys, list) or not 1 <= len(keys) <= 3:
-        raise ValueError("Choose one to three reference photos.")
+def ordered(keys, *, edit=False):
+    if not isinstance(keys, list) or not 1 <= len(keys) <= MAX_REFS:
+        raise ValueError(f"Choose 1–{MAX_REFS} photos.")
     paths = [str(photo(key)) for key in keys]
+    if not edit and any(key.startswith("e") for key in keys):
+        raise ValueError(
+            "Use Edit photo 1 for edit uploads, or upload a portrait in New scene."
+        )
     if len(set(paths)) != len(paths):
         raise ValueError("Select each reference only once.")
     return paths
@@ -75,7 +80,7 @@ def validate_face(im):
         )
 
 
-def upload(body):
+def upload(body, *, edit=False):
     with upload_lock:
         try:
             with Image.open(
@@ -93,13 +98,14 @@ def upload(body):
             raise ValueError("Upload a readable JPEG, PNG or WebP photo.") from exc
         im.thumbnail((4096, 4096), Image.Resampling.LANCZOS)
         im.info.clear()
-        key = (
-            "u" + hashlib.sha256(str(im.size).encode() + im.tobytes()).hexdigest()[:24]
-        )
+        key = ("e" if edit else "u") + hashlib.sha256(
+            str(im.size).encode() + im.tobytes()
+        ).hexdigest()[:24]
         UPLOADS.mkdir(mode=0o700, exist_ok=True)
         target = UPLOADS / (key + ".png")
         if not target.exists():
-            validate_face(im)
+            if not edit:
+                validate_face(im)
             with tempfile.NamedTemporaryFile(dir=UPLOADS, delete=False) as tmp:
                 try:
                     im.save(tmp, "PNG")

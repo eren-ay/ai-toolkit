@@ -8,6 +8,7 @@ from urllib.request import urlopen
 import muse_server as muse
 import reference_store as store
 import render
+import scene
 from PIL import Image
 
 P = Path(os.environ["PAIR_TEST_WORK"]).resolve()
@@ -35,8 +36,18 @@ def recipe(data):
     if data["case"] not in CASES:
         raise ValueError("Choose a reference set.")
     c = CASES[data["case"]].copy()
+    task = data.get("task", "scene")
+    if task not in ("scene", "edit"):
+        raise ValueError("Choose New scene or Edit photo 1.")
     if "refs" in data:
-        c["refs"] = store.ordered(data["refs"])
+        c["refs"] = store.ordered(data["refs"], edit=task == "edit")
+    if task == "edit":
+        c["task"] = task
+        with Image.open(c["refs"][0]) as source:
+            scale = (960 * 1344 / (source.width * source.height)) ** 0.5
+            c["width"], c["height"] = [
+                max(256, round(dim * scale / 16) * 16) for dim in source.size
+            ]
     text = data["prompt"].strip()
     if not text or len(text) > 1800 or "--" in text:
         raise ValueError("Use 1 to 1800 characters without double hyphens.")
@@ -46,7 +57,21 @@ def recipe(data):
     template = next(
         (item for item in CASES.values() if description(item) == text), None
     )
-    if template:
+    if task == "edit":
+        c["prompt"] = json.dumps(
+            {
+                "instruction_caption": {
+                    "high_level_instruction": text,
+                    "content_that_stay_the_same": [
+                        {
+                            "type": "layout_reference",
+                            "desc": "Preserve everything in image 1 except the requested changes.",
+                        }
+                    ],
+                }
+            }
+        )
+    elif template:
         c["prompt"] = template["prompt"]
     else:
         caption = {
@@ -112,7 +137,7 @@ def execute(job, m, c, update):
     path = {m: MODELS[m]}
     (job / "models.json").write_text(json.dumps(path))
     (job / "scenes.json").write_text(json.dumps([c], indent=2))
-    render.plan(path, [c], job / "hi")
+    scene.signature(c, path[m])
     check()
     env = dict(os.environ, PAIR_WORK=str(job / "cache"), R=str(R), E=str(E))
     with (job / "run.log").open("a") as log:
@@ -130,18 +155,29 @@ def execute(job, m, c, update):
         from gpu import exclusive
 
         with exclusive(update):
-            update("Generating the 960 × 1344 scene…")
+            update(
+                f"Rendering {c['width']} × {c['height']} with {len(c['refs'])} input images…"
+            )
             run(
                 sys.executable,
                 "-u",
-                E / "render.py",
-                "--cases",
-                job / "scenes.json",
-                "--models",
-                job / "models.json",
-                "--out",
-                job / "hi",
+                Path(__file__).with_name("scene.py"),
+                job,
+                timeout=1200,
             )
+            if c.get("task") == "edit":
+                # Preserve deliberate edits, including edits to facial features.
+                (job / "done.json").write_text(
+                    json.dumps(
+                        {
+                            "model": m,
+                            "applied": False,
+                            "crop": False,
+                            "reason": "Edit only",
+                        }
+                    )
+                )
+                return "Edit complete"
             update("Checking the face and refining the crop…")
             run(
                 sys.executable,

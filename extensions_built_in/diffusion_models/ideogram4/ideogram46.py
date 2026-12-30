@@ -396,14 +396,15 @@ class Ideogram46Model(Ideogram4Model):
         gen_config.width = int(gen_config.width // sc * sc)
         gen_config.height = int(gen_config.height // sc * sc)
 
-        # ctrl_img_1 defaults to ctrl_img, so the same path can show up twice
+        # Keep the legacy controls for other callers. Pair Studio supplies
+        # an ordered list subject to the encoder's reference token budget.
+        inputs = (extra or {}).get("reference_paths")
+        if inputs is None:
+            inputs = (gen_config.ctrl_img, gen_config.ctrl_img_1,
+                      gen_config.ctrl_img_2, gen_config.ctrl_img_3)
+        # ctrl_img_1 defaults to ctrl_img, so the same path can show up twice.
         paths = []
-        for path in (
-            gen_config.ctrl_img,
-            gen_config.ctrl_img_1,
-            gen_config.ctrl_img_2,
-            gen_config.ctrl_img_3,
-        ):
+        for path in inputs:
             if path is not None and path not in paths:
                 paths.append(path)
 

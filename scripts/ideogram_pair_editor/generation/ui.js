@@ -26,6 +26,7 @@ const current = () => rows.find((x) => x.id === $('runs').value);
 const preset = () => setup.presets[exampleKey];
 const pretty = (doc) => JSON.stringify(doc, null, 2);
 const settings = () => ({
+  task: $('task').value,
   model: $('model').value,
   case: exampleKey,
   refs: selected,
@@ -46,7 +47,20 @@ function sync() {
     magic = ['magic', 'combined'].includes(s.mode);
   const valid =
     setup && s.prompt && selected.length && Number.isInteger(s.seed) && s.seed >= 0 && s.seed <= 4294967295;
-  $('hint').textContent = hints[s.mode];
+  $('ask').disabled = !valid || busy || pending || !$('pause').checked;
+  $('ask').textContent = isEdit() ? 'Ask Muse & edit' : 'Ask Muse & generate';
+  $('editResult').disabled = pending || !current();
+  $('reset').hidden = isEdit();
+  $('promptLabel').textContent = isEdit() ? 'What should change?' : 'Your instruction';
+  $('prompt').placeholder = isEdit()
+    ? 'Change the jacket in image 1 to green. Keep the face and background.'
+    : 'Describe the scene, pose, clothing and lighting.';
+  $('recipe').textContent = isEdit()
+    ? 'Edit photo 1 · Match framing · No face pass'
+    : '960 × 1344 · 12 steps · 640 px face pass';
+  $('hint').textContent =
+    isEdit() && s.mode === 'direct' ? 'Edit the first photo with the instruction as written.' : hints[s.mode];
+  $('go').textContent = isEdit() ? 'Edit from JSON' : 'Generate from JSON';
   $('draft').disabled = !valid || pending || (busy && s.mode !== 'direct') || (magic && !$('pause').checked);
   $('state').textContent = stale
     ? draftFor
@@ -79,6 +93,7 @@ function example() {
 function reuse() {
   const r = current();
   if (!r) return;
+  $('task').value = r.task || 'scene';
   $('seed').value = r.seed;
   exampleKey = r.case;
   selected = r.refs.slice();
@@ -91,15 +106,26 @@ function reuse() {
 function display() {
   const r = current();
   if (!r) return;
+  const edit = r.task === 'edit';
   if (!r.crop) face = false;
+  $('before').textContent = edit ? 'Source' : 'Before';
+  $('after').textContent = edit ? 'Edited' : 'Refined';
   $('face').disabled = !r.crop;
   for (let [id, on] of Object.entries({ face, full: !face, before: !after, after }))
     $(id).setAttribute('aria-pressed', String(on));
-  let link = '/image/' + r.id + '/' + (after ? 'hi_detail' : 'hi');
+  const stage = edit ? (after ? 'hi' : 'source') : after ? 'hi_detail' : 'hi';
+  const link = '/image/' + r.id + '/' + stage;
   $('photo').src = link + (face ? '-face' : '');
   $('open').href = $('download').href = link;
   $('download').download =
-    'char5-' + r.model + '-' + r.mode + '-' + r.seed + (after ? '-refined' : '-before') + '.png';
+    'char5-' +
+    r.model +
+    '-' +
+    r.mode +
+    '-' +
+    r.seed +
+    (edit ? (after ? '-edited' : '-source') : after ? '-refined' : '-before') +
+    '.png';
   $('details').textContent =
     labels[r.mode] +
     (r.edited ? ' (edited)' : '') +
@@ -108,7 +134,15 @@ function display() {
     ' · ' +
     r.refs.map(labelFor).join(' + ') +
     ' · ' +
-    (!after ? 'Original' : r.applied ? 'Face refined' : 'Original kept. ' + r.reason);
+    (edit
+      ? after
+        ? 'Edited image'
+        : 'Source image'
+      : !after
+        ? 'Original'
+        : r.applied
+          ? 'Face refined'
+          : 'Original kept. ' + r.reason);
   $('used').textContent = r.prompt + '\n\n' + pretty(r.caption);
 }
 async function refresh() {
@@ -127,6 +161,7 @@ async function refresh() {
           new Option(
             modelName(r.model) +
               ' · ' +
+              (r.task === 'edit' ? 'Edit · ' : '') +
               labels[r.mode] +
               ' · ' +
               r.seed +
@@ -138,6 +173,11 @@ async function refresh() {
     );
     after = true;
     face = false;
+    const finished = rows.find((row) => row.id === autoRun?.id);
+    if (finished) {
+      if (autoRun.inputs === fingerprint() && !$('caption').value) install(finished.caption);
+      autoRun = null;
+    }
     display();
     if ($('comparison').open) compare();
   }
@@ -157,7 +197,8 @@ async function post(url, body) {
 }
 async function submit(action) {
   if (pending) return;
-  const build = action === 'draft',
+  const auto = action === 'instruct',
+    build = action === 'draft' || auto,
     s = settings();
   if (!build && draftFor !== fingerprint()) {
     problem('Build JSON after changing the inputs.');
@@ -181,9 +222,18 @@ async function submit(action) {
       s.caption = JSON.parse($('caption').value);
       s.edited = priorEdit || pretty(s.caption) !== original;
     }
-    $('status').textContent = build ? 'Building ' + labels[s.mode] + '…' : 'Checking JSON…';
+    $('status').textContent = auto
+      ? 'Sending to Muse…'
+      : build
+        ? 'Building ' + labels[s.mode] + '…'
+        : 'Checking JSON…';
     const result = await post('/' + action, s);
-    if (action === 'generate') {
+    if (action === 'generate' || auto) {
+      if (auto) {
+        $('method').value = 'muse';
+        autoRun = { id: result.id, inputs: fingerprint() };
+        clearCaption();
+      }
       busy = true;
       $('pause').checked = false;
     } else if (old === fingerprint()) {
@@ -203,6 +253,56 @@ async function submit(action) {
     sync();
   }
 }
+let autoRun = null;
+function clearCaption() {
+  draftFor = original = validated = '';
+  priorEdit = false;
+  $('caption').value = '';
+  $('editor').open = false;
+}
+function changeTask() {
+  if (!isEdit() && selected.some((k) => k.startsWith('e'))) selected = preset().refs.slice();
+  clearCaption();
+  refs();
+  problem();
+  sync();
+}
+$('task').onchange = () => {
+  if (original && $('caption').value !== original && !confirm('Discard edited JSON and change tasks?')) {
+    $('task').value = isEdit() ? 'scene' : 'edit';
+    return;
+  }
+  if (isEdit() && $('prompt').value === current()?.prompt) $('prompt').value = '';
+  changeTask();
+};
+$('editResult').onclick = async () => {
+  const row = current();
+  if (!row || pending) return;
+  if (original && $('caption').value !== original && !confirm('Replace your JSON edits with this result?'))
+    return;
+  pending = true;
+  $('inputs').inert = true;
+  try {
+    // Always use the full image, even when the viewer is zoomed to the face.
+    const resp = await fetch($('open').href);
+    if (!resp.ok) throw Error('Cannot read the selected result.');
+    const { key } = await post('/edit-upload', await resp.blob());
+    if (!setup.uploads.includes(key)) setup.uploads.unshift(key);
+    selected = [key];
+    $('task').value = 'edit';
+    $('method').value = 'muse';
+    $('prompt').value = '';
+    changeTask();
+  } catch (e) {
+    problem(e.message);
+  } finally {
+    pending = false;
+    $('inputs').inert = false;
+    sync();
+    $('prompt').focus();
+  }
+};
+$('ask').onclick = () => submit('instruct');
 $('go').onclick = () => submit('generate');
 $('draft').onclick = () => submit('draft');
 $('validate').onclick = () => submit('validate');
@@ -260,7 +360,8 @@ $('load').onclick = () => {
 function matchingGroups() {
   const groups = new Map();
   for (const row of rows) {
-    if (!['base', 'v1_100'].includes(row.model) || !Object.hasOwn(labels, row.mode)) continue;
+    if (row.task === 'edit' || !['base', 'v1_100'].includes(row.model) || !Object.hasOwn(labels, row.mode))
+      continue;
     const key = JSON.stringify([row.scene, row.seed, row.prompt, row.refs]);
     if (!groups.has(key)) groups.set(key, new Map());
     const group = groups.get(key);
@@ -400,6 +501,7 @@ window.addEventListener('message', async (e) => {
       if (!setup.uploads.includes(d.key)) setup.uploads.unshift(d.key);
     }
     if (d.key) {
+      $('task').value = 'scene';
       selected = [d.key];
       refs();
     }

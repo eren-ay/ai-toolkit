@@ -48,6 +48,27 @@ class TestStudioPrompts(unittest.TestCase):
         with self.assertRaises(ValueError):
             prompts.draft("unknown", self.case, self.text)
 
+    def test_muse_edits_source_with_eight_images(self):
+        case = dict(self.case, task="edit", refs=(self.case["refs"] * 3)[:8])
+        doc = prompts.direct(case)
+        doc["instruction_caption"]["high_level_instruction"] = (
+            "Copy the jacket in image 8 to image 1."
+        )
+        with (
+            patch.object(prompts.muse, "complete", return_value=doc) as complete,
+            patch.object(prompts, "notes") as notes,
+        ):
+            self.assertEqual(prompts.draft("muse", case, "Change the jacket."), doc)
+            parts = complete.call_args.args[0]
+            self.assertEqual(len(parts[:-1]), 4)
+            self.assertEqual(parts[0], prompts.muse.photo(case["refs"][0]))
+            self.assertIn("Image 1 is the source", parts[-1]["text"])
+            self.assertIn("image 8", parts[-1]["text"])
+            self.assertIn("Change the jacket.", parts[-1]["text"])
+            notes.assert_not_called()
+            with self.assertRaises(ValueError):
+                prompts.validate(doc, 7)
+
     def test_magic_inputs(self):
         doc = prompts.direct(self.case)
 

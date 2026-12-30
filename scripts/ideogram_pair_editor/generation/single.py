@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 import render
+import scene
 from model_choice import configure_adapter
 from PIL import Image
 
@@ -21,9 +22,13 @@ from face_refine import DETAIL_PROMPT, blend, check_motion, locate, sa
 
 
 def prompt(n):
-    return DETAIL_PROMPT.replace(
-        "image 2", {1: "image 2", 2: "images 2 and 3", 3: "images 2, 3 and 4"}[n]
+    numbers = [str(i) for i in range(2, n + 2)]
+    label = (
+        "image 2"
+        if n == 1
+        else "images " + ", ".join(numbers[:-1]) + " and " + numbers[-1]
     )
+    return DETAIL_PROMPT.replace("image 2", label)
 
 
 def save(p, data):
@@ -94,8 +99,7 @@ def main(job):
     if len(models) != 1 or not cases:
         raise ValueError("Expected one model and at least one scene")
     label, checkpoint = next(iter(models.items()))
-    if render.plan(models, cases, job / "hi"):
-        raise ValueError("Missing or mismatched scene images")
+    scene.verify(job, label, checkpoint, cases)
     layouts = References(job, cases)
     eng = Engine(job)
     eng.prepare_text([prompt(n) for n in sorted({len(c["refs"]) for c in cases})])

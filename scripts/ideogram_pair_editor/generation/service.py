@@ -47,14 +47,17 @@ def reserve():
     return handle
 
 
-def worker(j, m, c, handle):
+def worker(j, m, c, handle, instruction=None):
     try:
+        if instruction is not None:
+            doc = ask_muse(c, instruction, allow_start=True)
+            c["prompt"] = prompts.muse.compact(doc)
         s = execute(j, m, c, progress)
     except Exception as ex:  # noqa: BLE001 - isolate job failures from the local HTTP loop
         (j / "error.log").write_text(traceback.format_exc())
         s = (
             str(ex)
-            if isinstance(ex, RuntimeError)
+            if isinstance(ex, (ValueError, RuntimeError))
             else "Generation failed. See the local log for " + j.name + "."
         )
     finally:
@@ -97,6 +100,7 @@ def records():
                     case=settings.get("case", src),
                     refs=refs,
                     mode=settings.get("mode", "direct"),
+                    task=case.get("task", "scene"),
                     caption=prompts.direct(case),
                     scene=settings.get("scene"),
                     edited=settings.get("edited", False),
@@ -107,6 +111,17 @@ def records():
         except (OSError, ValueError, KeyError, IndexError, TypeError):
             continue
     return rows
+
+
+def ask_muse(case, brief, allow_start, mode="muse", expansion=None):
+    progress("Muse is reading your instruction and images…")
+    if not running():
+        if not allow_start:
+            raise RuntimeError("Allow GPU access to start Muse.")
+        from gpu import restore
+
+        restore()
+    return prompts.draft(mode, case, brief, expansion)
 
 
 def preview(mode, c, d):
@@ -126,14 +141,7 @@ def preview(mode, c, d):
                 expansion = expand(c, d["prompt"])
                 if mode == "magic":
                     return expansion
-            progress("Muse is reading the references…")
-            if not running():
-                if d.get("pause") is not True:
-                    raise RuntimeError("Allow GPU access to start Muse.")
-                from gpu import restore
-
-                restore()
-            return prompts.draft(mode, c, d["prompt"], expansion)
+            return ask_muse(c, d["prompt"], d.get("pause") is True, mode, expansion)
         finally:
             with lock:
                 state.update(busy=False, status="Ready")
@@ -186,6 +194,7 @@ class Page(BaseHTTPRequestHandler):
             return self.send(
                 {
                     "token": token,
+                    "maxRefs": store.MAX_REFS,
                     "library": list(store.LIBRARY),
                     "uploads": store.uploaded(),
                     "presets": {
@@ -214,11 +223,23 @@ class Page(BaseHTTPRequestHandler):
             except (ValueError, OSError):
                 return self.send_error(404)
             return self.send(thumb, "image/jpeg")
-        m = re.fullmatch("/image/([a-f0-9]{16})/(hi|hi_detail)(-face)?", p)
+        m = re.fullmatch("/image/([a-f0-9]{16})/(hi|hi_detail|source)(-face)?", p)
         if m:
             j = P / "runs" / m[1]
             if (j / "done.json").is_file():
                 model = json.loads((j / "done.json").read_text())["model"]
+                if m[2] == "source" and not m[3]:
+                    case = json.loads((j / "scenes.json").read_text())[0]
+                    if case.get("task") == "edit":
+                        try:
+                            photo = store.photo(Path(case["refs"][0]).stem)
+                            return self.send(
+                                photo.read_bytes(),
+                                "image/png" if photo.suffix == ".png" else "image/jpeg",
+                            )
+                        except (ValueError, OSError):
+                            pass
+                    return self.send_error(404)
                 file = j / (m[2] + ".png") if m[3] else j / m[2] / model / "custom.png"
                 if model in MODELS and file.is_file():
                     return self.send(file.read_bytes(), "image/png")
@@ -226,7 +247,15 @@ class Page(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if (
-            self.path not in ("/draft", "/validate", "/generate", "/upload")
+            self.path
+            not in (
+                "/draft",
+                "/validate",
+                "/generate",
+                "/instruct",
+                "/upload",
+                "/edit-upload",
+            )
             or not self.allowed()
             or self.headers.get("Origin") != "http://" + HOST
             or not compare_digest(self.headers.get("X-Local", ""), token)
@@ -234,31 +263,35 @@ class Page(BaseHTTPRequestHandler):
             return self.send_error(403)
         try:
             n = int(self.headers.get("Content-Length", "0"))
-            if self.path == "/upload":
+            if self.path in ("/upload", "/edit-upload"):
                 if not 0 < n <= store.LIMIT:
                     raise ValueError("Choose a photo up to 20 MB.")
                 body = self.rfile.read(n)
                 if len(body) != n:
                     raise ValueError("Incomplete upload.")
-                return self.send({"key": store.upload(body)})
+                return self.send(
+                    {"key": store.upload(body, edit=self.path == "/edit-upload")}
+                )
             if not 0 < n <= 65536:
                 raise ValueError("Check prompt length.")
             d = json.loads(self.rfile.read(n))
-            mode = d["mode"]
+            auto = self.path == "/instruct"
+            mode = "muse" if auto else d["mode"]
             if mode not in prompts.MODES:
                 raise ValueError("Choose a mode.")
             if "refs" not in d:
-                raise ValueError("Choose one to three references.")
+                raise ValueError("Choose your reference images.")
             m, c = recipe(d)
             d["prompt"] = d["prompt"].strip()
             if self.path == "/draft":
                 return self.send({"caption": preview(mode, c, d)})
-            doc = prompts.validate(d["caption"], len(c["refs"]))
-            if self.path == "/validate":
-                return self.send({"caption": doc})
+            if not auto:
+                doc = prompts.validate(d["caption"], len(c["refs"]))
+                if self.path == "/validate":
+                    return self.send({"caption": doc})
+                c["prompt"] = prompts.muse.compact(doc)
             if d["pause"] is not True:
                 raise ValueError("Confirm GPU access before generating.")
-            c["prompt"] = prompts.muse.compact(doc)
         except (KeyError, ValueError, TypeError, AttributeError) as ex:
             return self.send({"error": str(ex)}, status=400)
         except Exception as ex:  # noqa: BLE001 - isolate job failures from the local HTTP loop
@@ -279,13 +312,15 @@ class Page(BaseHTTPRequestHandler):
                         "mode": mode,
                         "prompt": d["prompt"],
                         "case": d["case"],
-                        "edited": d.get("edited") is True,
+                        "edited": not auto and d.get("edited") is True,
                     }
                 )
             )
             with lock:
                 state.update(id=j.name, busy=True, status="Checking GPU availability…")
-            threading.Thread(target=worker, args=(j, m, c, handle)).start()
+            threading.Thread(
+                target=worker, args=(j, m, c, handle, d["prompt"] if auto else None)
+            ).start()
         except Exception:
             handle.close()
             with lock:
