@@ -121,15 +121,16 @@ def rewrite(prompt, images, seed, prepare_gpu, progress, *, target=None):
     }
 
     def release():
-        progress(0.10, desc="Releasing image models for Muse")
+        progress(0.10, desc="Freeing GPU memory for Muse")
         prepare_gpu()
-        progress(0.23, desc="Loading Muse on GPU 0 · first start can take a minute")
+        progress(0.23, desc="Loading Muse on GPU 0")
 
     try:
         with server.render_lock():
             if not server.running():
                 server.start_muse(prepare_gpu=release)
             else:
+                progress(0.23, desc="Waiting for Muse to be ready")
                 server.wait_for_muse()
             if not server.idle():
                 raise ValueError("Muse is busy. Wait for the current request to finish.")

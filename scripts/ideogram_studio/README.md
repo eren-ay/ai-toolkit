@@ -155,6 +155,28 @@ The Gradio endpoints `/muse_pe_i2i` (prompt, gallery, seed) and
 `/muse_training_caption` (gallery, target, seed) return PE-I2I JSON as text.
 Existing `/generate_selected` clients retain direct Qwen behavior.
 
+## Live progress in Image Studio
+
+After the Muse patch, install the activity panel if `local_ui.py` does not
+contain `studio-activity`. Run these commands from the toolkit root with the
+shared queue idle.
+
+```sh
+activity="$PWD/scripts/ideogram_studio/activity.patch"
+git -C "$STUDIO" apply --check "$activity"
+git -C "$STUDIO" apply "$activity"
+.venv/bin/python -m unittest scripts.ideogram_studio.test_muse_pe_i2i
+(cd "$STUDIO" && PYTHONPATH=src .venv/bin/python -m unittest test_qwen_backend test_pair_residency test_h3 test_refine)
+systemctl --user restart image-studio
+```
+
+Refresh port 7860. Preview Muse rewrite, Draft training caption, Generate
+and chat requests each have their own progress card in the lower right.
+Refine keeps its existing inline progress display. A card shows queue
+position or elapsed time and the current stage, including GPU handoffs.
+Percentages indicate workflow stages. Qwen and H3 sampling counts come
+from the image worker. Cached operations may skip stages.
+
 ## Live tests
 
 With both services running locally and the GPU available, run the following from the AI Toolkit root. Tests use synthetic images, run real inference and remove their generated results. Set `AITK_TEST_LORA` to a local Ideogram LoRA path to include the adapter test. Supply `AI_TOOLKIT_AUTH` if the UI requires it.

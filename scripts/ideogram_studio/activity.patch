@@ -1,0 +1,377 @@
+--- a/local_ui.py
++++ b/local_ui.py
+@@ -387,9 +387,11 @@
+
+     def prepare_comfy(self, progress):
+         check_render_slot()
++        if muse_active():
++            progress(0.01, desc="Unloading Muse")
+         release_muse()
+         if self.pipeline is not None:
+-            progress(0.02, desc="Releasing Ideogram")
++            progress(0.02, desc="Unloading Ideogram")
+             self.clear_pipeline()
+
+     def load_pipeline(self, encoder, progress, *, text_only=False):
+@@ -397,12 +399,15 @@
+             raise gr.Error("Select an available Qwen encoder.")
+         check_render_slot()
+         weights = ENCODERS[encoder]
+-        if not text_only or muse_active():
+-            progress(0.02, desc="Checking GPU availability and releasing idle Muse")
++        has_muse = muse_active()
++        if not text_only or has_muse:
++            progress(0.02, desc="Unloading Muse" if has_muse else "Checking GPU availability")
+             release_muse()
+         if self.pipeline is not None and self.pipeline.config.weights_repo != weights:
++            progress(0.05, desc="Unloading the previous Ideogram encoder")
+             self.clear_pipeline()
+         if self.pipeline is None:
++            progress(0.07, desc="Freeing image worker memory")
+             h3.release()
+             progress(0.15, desc=f"Loading {encoder} encoder" if text_only else f"Loading Ideogram with the {encoder} encoder")
+             config = studio_config(weights_repo=weights)
+@@ -441,8 +446,10 @@
+                     raise gr.Error(f"Image {index} was rejected by Hive moderation.")
+
+     def expand_prompt(self, prompt, images, width, height, seed, progress):
+-        progress(0.4, desc="Expanding your prompt")
++        if self.magic is None:
++            progress(0.27, desc="Loading Magic Prompt")
+         magic = self.language_model()
++        progress(0.4, desc="Expanding your prompt")
+         magic.seed = 0 if seed is None else seed
+         return magic.expand(
+             prompt,
+@@ -452,12 +459,19 @@
+
+     def preview_muse(self, prompt, references, seed, progress=gr.Progress(), *, target=None):
+         try:
++            progress(0.01, desc="Reading reference photos")
+             writer = muse_writer()
+             writer.instruction_for(len(references or []), prompt or "", target is not None)
+             images = [read_image(path) for path, _ in references]
+             goal = read_image(target) if target else None
+             self.screen_inputs(prompt, images + ([goal] if goal else []))
+-            doc = writer.rewrite(prompt, images, seed, self.prepare_pairs, progress, target=goal)
++
++            # A standalone rewrite occupies the whole bar. During generation it uses the first half.
++            def rewrite_progress(value, desc):
++                progress(value * 2, desc=desc)
++
++            doc = writer.rewrite(prompt, images, seed, self.prepare_pairs, rewrite_progress, target=goal)
++            progress(0.96, desc="Checking Muse response")
+             self.screen_inputs(doc["rewritten_prompt"], [])
+             return json.dumps(doc, ensure_ascii=False, indent=2)
+         except (ValueError, RuntimeError) as error:
+@@ -524,6 +538,7 @@
+             raise gr.Error("Select Ideogram, MiniMax H3 or Qwen Image.")
+         if model != h3.IDEOGRAM:
+             transparent = False
++        progress(0.01, desc="Preparing inputs")
+         if isinstance(reference, Image.Image):
+             images = [reference]
+         else:
+@@ -548,12 +563,12 @@
+                     doc = muse_writer().rewrite(prompt, previews, seed, self.prepare_pairs, progress)
+                     prompt = doc["rewritten_prompt"]
+                     self.screen_inputs(prompt, [])
+-                    progress(0.45, desc="Releasing Muse for Qwen Image")
+-                self.prepare_comfy(progress)
+-                if model == qwen_image.MODEL:
+-                    def generation_progress(value, desc):
+-                        progress(0.5 + 0.5 * value if doc else value, desc=desc)
+
++                def generation_progress(value, desc):
++                    progress(0.5 + 0.48 * value if doc else value, desc=desc)
++
++                self.prepare_comfy(generation_progress)
++                if model == qwen_image.MODEL:
+                     result, caption = qwen_image.generate(prompt, previews, width, height, seed, generation_progress)
+                     if doc:
+                         caption = json.dumps(doc, ensure_ascii=False, indent=2)
+@@ -561,6 +576,7 @@
+                     result, caption = h3.generate(prompt, previews, width, height, seed, magic_prompt, progress)
+                 if self.visual_key and moderate_image(result, self.visual_key):
+                     raise gr.Error("The generated image was rejected by Hive moderation.")
++                progress(0.98, desc="Preparing image preview")
+                 if target and result.size != target:
+                     result = result.resize(target, Image.Resampling.LANCZOS)
+                 return result, caption
+@@ -585,7 +601,7 @@
+             if adapters:
+                 progress(0.70, desc="Applying image LoRAs")
+                 pipeline = image_loras.adapted_pipeline(pipeline, adapters)
+-            stage = f"Generating at {checked_width} × {checked_height}"
++            stage = f"Generating with Ideogram · {checked_width} × {checked_height}"
+             if width is None and images and images[0].size != (checked_width, checked_height):
+                 stage += f" · Restoring to {images[0].width} × {images[0].height}"
+             progress(0.75, desc=stage)
+@@ -597,6 +613,7 @@
+                 height=height,
+                 seed=seed,
+             )[0]
++            progress(0.97, desc="Preparing image preview")
+             if self.visual_key and moderate_image(result, self.visual_key):
+                 raise gr.Error("The generated image was rejected by Hive moderation.")
+         except torch.cuda.OutOfMemoryError as error:
+@@ -680,6 +697,7 @@
+                 yield display, display, gr.skip()
+                 return
+
++            progress(0.35, desc="Preparing chat model")
+             qwen = self.language_model()
+             messages = []
+             if discussion:
+@@ -704,6 +722,7 @@
+                 return_tensors="pt",
+             ).to(qwen.device)
+             reply = ""
++            progress(0.55, desc="Writing reply")
+             for chunk in self.stream_reply(qwen, inputs, chat_lora):
+                 if chunk:
+                     reply += chunk
+@@ -812,6 +831,14 @@
+                 choices=MODELS, value=h3.IDEOGRAM, label="Model",
+                 elem_id="studio-model", container=False, scale=2,
+             )
++        # Buttons do not render Gradio status trackers. Keep one tracker per
++        # request outside tabs and accordions so queued actions stay independent.
++        with gr.Column(elem_id="studio-activity", min_width=0):
++            preview_status = gr.Markdown("Muse rewrite")
++            caption_status = gr.Markdown("Training caption")
++            image_status = gr.Markdown("Image generation")
++            chat_status = gr.Markdown("Chat reply")
++            discussion_status = gr.Markdown("Refine chat")
+         saved = gr.State({})
+         with gr.Tabs() as tabs:
+             with gr.Tab("Image", id="image"):
+@@ -922,7 +949,7 @@
+                     concurrency_id="ideogram",
+                 )
+
+-            bind_refinement = refinement_tab(tabs, runner, model, encoder, seed, result, begin)
++            bind_refinement = refinement_tab(tabs, runner, model, encoder, seed, result, begin, discussion_status)
+
+             with gr.Tab("Chat", id="chat"):
+                 conversation = gr.Chatbot(
+@@ -1028,8 +1055,8 @@
+                     inputs=[*chat_inputs, model],
+                     outputs=chat_ui_outputs,
+                     concurrency_id="ideogram",
+-                    show_progress="minimal",
+-                    show_progress_on=conversation,
++                    show_progress="full",
++                    show_progress_on=chat_status,
+                     api_visibility="private",
+                 )
+
+@@ -1070,7 +1097,8 @@
+         # Keep the original public generation endpoints explicit-size for API clients.
+         generate.click(runner.generate_ui,
+                        [prompt, references, width, height, seed, magic_prompt, encoder, transparent, model, auto_size, *lora_inputs],
+-                       [result, expanded], concurrency_id="ideogram", api_visibility="private")
++                       [result, expanded], concurrency_id="ideogram", api_visibility="private",
++                       show_progress="full", show_progress_on=image_status)
+
+         def size_controls(auto, gallery):
+             if not auto or not gallery:
+@@ -1113,13 +1141,18 @@
+
+         model.input(show_muse, model, [preview_edit, training_panel, use_muse, muse_note],
+                     queue=False, show_progress="hidden", api_visibility="private")
+-        for button, fn, inputs, api in (
+-            (preview_edit, runner.preview_muse, [prompt, references, seed], "muse_pe_i2i"),
+-            (draft_caption, runner.training_caption, [references, training_target, seed], "muse_training_caption"),
++        def reveal_caption():
++            gr.Info("Muse finished. The caption is open below the result.")
++            return gr.update(open=True)
++
++        for button, fn, inputs, api, status in (
++            (preview_edit, runner.preview_muse, [prompt, references, seed], "muse_pe_i2i", preview_status),
++            (draft_caption, runner.training_caption, [references, training_target, seed],
++             "muse_training_caption", caption_status),
+         ):
+             button.click(fn, inputs, expanded, concurrency_id="ideogram", api_name=api,
+-                         show_progress_on=button).success(
+-                lambda: gr.update(open=True), None, caption_panel, queue=False, api_visibility="private")
++                         show_progress="full", show_progress_on=status).success(
++                reveal_caption, None, caption_panel, queue=False, api_visibility="private")
+
+         def use_rewrite(value, gallery):
+             try:
+--- a/h3_backend.py
++++ b/h3_backend.py
+@@ -219,6 +219,8 @@
+         with connect(f"ws://127.0.0.1:8190/ws?clientId={client}", proxy=None,
+                      open_timeout=8, close_timeout=2, max_size=32 << 20) as ws:
+             job = request("POST", "/prompt", json={"client_id": client, "prompt": graph}).json()["prompt_id"]
++            # Independent loader nodes may execute in any order.
++            stage_fraction = 0.1
+             deadline = time.monotonic() + 1200
+             while time.monotonic() < deadline:
+                 try:
+@@ -243,10 +245,19 @@
+                     step, total = data["value"], data["max"]
+                     progress(0.65 + 0.27 * step / total, desc=f"Generating image · step {step}/{total}")
+                 if event["type"] == "executing":
+-                    stage = {"text": (0.2, "Writing prompt or reply"), "cond": (0.5, "Encoding references and prompt"),
+-                             "sample": (0.65, "Generating image"), "decode": (0.93, "Decoding image")}.get(data["node"])
++                    stage = {
++                        "pe": (0.15, "Loading H3 prompt encoder"),
++                        "text": (0.2, "Writing prompt or reply"),
++                        "clip": (0.3, "Loading text encoder"),
++                        "cond": (0.5, "Encoding references and prompt"),
++                        "model": (0.3, "Loading image model"),
++                        "sample": (0.65, "Starting image sampler"),
++                        "decode": (0.93, "Decoding image"),
++                        "save": (0.96, "Saving image"),
++                    }.get(data["node"])
+                     if stage:
+-                        progress(stage[0], desc=stage[1])
++                        stage_fraction = max(stage_fraction, stage[0])
++                        progress(stage_fraction, desc=stage[1])
+             else:
+                 raise RuntimeError("ComfyUI timed out after 20 minutes.")
+             for _ in range(50):
+--- a/refine_ui.py
++++ b/refine_ui.py
+@@ -135,7 +135,7 @@
+     return board.append(version)
+
+
+-def refinement_tab(tabs, runner, model, encoder, seed, result, begin):
++def refinement_tab(tabs, runner, model, encoder, seed, result, begin, discussion_status):
+     """Bind a workspace to the existing runner and serialized GPU queue."""
+     hint = "Chat to plan. **Refine** makes a preview. Ideogram uses **Magic Prompt**."
+     with gr.Tab("Refine", id="refine"):
+@@ -294,7 +294,7 @@
+         chat.clear(clear_discussion, board, [board, chat, draft, strip], **options)
+         gr.on(triggers=[ask.click, draft.submit], fn=ask_model, inputs=[board, draft, model],
+               outputs=[chat, board, draft, strip], concurrency_id="ideogram", api_visibility="private",
+-              show_progress="minimal", show_progress_on=chat)
++              show_progress="full", show_progress_on=discussion_status)
+         edit.click(refine, [board, draft, model, encoder, edit_seed, region, auto, edit_w, edit_h, muse_edit], outputs,
+                    concurrency_id="ideogram", trigger_mode="once", api_visibility="private",
+                    show_progress="full", show_progress_on=status)
+--- a/references.css
++++ b/references.css
+@@ -218,3 +218,73 @@
+   position: absolute; outline: 2px solid #7ddcff; box-shadow: 0 0 0 9999px #050b16a0, inset 0 0 0 1px #003453;
+   pointer-events: none;
+ }
++
++/* Per-action Gradio trackers keep reporting progress even with the caption closed. */
++#studio-activity {
++  position: fixed;
++  inset: auto max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) auto;
++  width: min(410px, calc(100vw - 24px));
++  z-index: 90;
++  gap: 8px;
++  pointer-events: none;
++}
++#studio-activity .block {
++  display: none;
++  background: var(--block-background-fill);
++  border: 1px solid var(--border-color-primary);
++  padding: 12px 16px 15px;
++  border-radius: 14px;
++  box-shadow: 0 6px 26px #080f2130;
++}
++#studio-activity .block:has(.wrap:not(.hide) :is(.progress-text, .progress-level, .eta-bar)) {
++  display: flex;
++  flex-direction: column-reverse;
++  gap: 8px;
++}
++#studio-activity .pending { opacity: 1; }
++#studio-activity p {
++  display: flex;
++  align-items: center;
++  gap: 9px;
++  font-size: 15px;
++  font-weight: 600;
++  margin: 0;
++}
++#studio-activity p::before {
++  content: "";
++  width: 14px;
++  height: 14px;
++  border-radius: 50%;
++  border: 2px solid #3b82f6;
++  border-right-color: transparent;
++  animation: refine-spin .8s linear infinite;
++}
++@media (prefers-reduced-motion: reduce) {
++  #studio-activity p::before { animation: none; }
++}
++#studio-activity .wrap {
++  position: static !important;
++  background: transparent;
++  min-height: 0;
++  height: auto;
++  width: 100%;
++}
++#studio-activity .wrap > div:has(svg) { display: none; }
++#studio-activity .progress-text {
++  position: absolute;
++  inset: 12px 16px auto auto;
++  transform: none;
++  padding: 2px 0;
++  font-size: 13px;
++  font-variant-numeric: tabular-nums;
++}
++#studio-activity .progress-level { width: 100%; margin: 0; }
++#studio-activity .progress-level-inner {
++  font: 14px/1.4 var(--font);
++  margin: 0 0 7px;
++  width: 100%;
++  white-space: normal;
++  text-align: left;
++  color: var(--body-text-color);
++}
++#studio-activity .progress-bar-wrap { width: 100%; height: 6px; border-radius: 4px; overflow: hidden; }
+--- a/test_pair_residency.py
++++ b/test_pair_residency.py
+@@ -22,7 +22,7 @@
+         with (
+             patch.dict(local_ui.ENCODERS, Heretic="test"),
+             patch.object(local_ui, "release_muse") as release,
+-            patch.object(local_ui, "muse_active", side_effect=[True, False]),
++            patch.object(local_ui, "muse_active", side_effect=[True, False, False]),
+             patch.object(local_ui.h3, "release") as release_h3,
+             patch.object(pipeline.Ideogram4_6Pipeline, "from_pretrained", return_value=pipe) as load,
+             patch.object(torch.cuda, "empty_cache"),
+--- a/test_qwen_backend.py
++++ b/test_qwen_backend.py
+@@ -13,6 +13,31 @@
+
+
+ class QwenStudio(unittest.TestCase):
++    def test_long_actions_have_separate_progress_trackers(self):
++        with patch.object(gr.Blocks, "launch", autospec=True) as launch:
++            local_ui.main()
++        config = launch.call_args.args[0].get_config_file()
++        by_id = {c["id"]: c for c in config["components"]}
++        by_name = {d["api_name"]: d for d in config["dependencies"]}
++        panels = set()
++        for name in ("muse_pe_i2i", "muse_training_caption", "generate_ui", "chat_ui", "ask_model"):
++            action = by_name[name]
++            self.assertEqual(action["show_progress"], "full")
++            panel, = action["show_progress_on"]
++            self.assertEqual(by_id[panel]["type"], "markdown")
++            self.assertNotIn(panel, panels)
++            panels.add(panel)
++        for name in ("muse_pe_i2i", "muse_training_caption"):
++            self.assertEqual(len(by_name[name]["outputs"]), 1)
++
++    def test_generation_reports_unloading_before_model_switch(self):
++        runner = local_ui.LocalIdeogram()
++        stages = []
++        with (patch("local_ui.check_render_slot"), patch("local_ui.muse_active", return_value=True),
++              patch("local_ui.release_muse", side_effect=lambda: stages.append("released"))):
++            runner.prepare_comfy(lambda value, desc: stages.append(desc))
++        self.assertEqual(stages, ["Unloading Muse", "released"])
++
+     def test_selection_round_trip(self):
+         switch = local_ui.switch_model
+         state, *opts = switch(comfy.H3, {}, 1056, 1920, True)

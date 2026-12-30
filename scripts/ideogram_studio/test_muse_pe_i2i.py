@@ -63,7 +63,11 @@ class MuseEditTests(unittest.TestCase):
             ):
                 send = opener.return_value.open
                 send.return_value = io.BytesIO(json.dumps(response("Edit the scene")).encode())
-                pe.rewrite("", images[:2], 17, release, Mock(), target=images[2])
+                stages = []
+                pe.rewrite("", images[:2], 17, release, lambda value, desc: stages.append(desc),
+                           target=images[2])
+                self.assertEqual(stages, ["Preparing Muse inputs", "Freeing GPU memory for Muse",
+                                          "Loading Muse on GPU 0", "Muse · writing training caption"])
                 release.assert_called_once()
                 callback.assert_not_called()
                 data = json.loads(send.call_args.args[0].data)
@@ -76,6 +80,24 @@ class MuseEditTests(unittest.TestCase):
         for part, original in zip(views, images):
             image = base64.b64decode(part["image_url"]["url"].split(",")[1])
             self.assertEqual(Image.open(io.BytesIO(image)).tobytes(), original.tobytes())
+
+    def test_already_running_muse_waits_without_reporting_an_unload(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            system = Path(tmp) / "system.txt"
+            system.write_text("Official instructions")
+            stages = []
+            with (
+                patch.dict(os.environ, QWEN_PE_I2I_PROMPT=str(system), XDG_RUNTIME_DIR=tmp),
+                patch.object(pe.server, "running", return_value=True),
+                patch.object(pe.server, "idle", return_value=True),
+                patch.object(pe.server, "wait_for_muse"),
+                patch.object(pe, "build_opener") as opener,
+            ):
+                opener.return_value.open.return_value = io.BytesIO(json.dumps(response("Edit")).encode())
+                pe.rewrite("Edit", [Image.new("RGB", (8, 8))], 0, self.fail,
+                           lambda value, desc: stages.append(desc))
+        self.assertEqual(stages, ["Preparing Muse inputs", "Waiting for Muse to be ready",
+                                  "Muse · rewriting the edit with PE-I2I"])
 
     def test_default_start_still_prepares_image_studio(self):
         with (
