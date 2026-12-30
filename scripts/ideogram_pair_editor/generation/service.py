@@ -197,6 +197,8 @@ class Page(BaseHTTPRequestHandler):
                 (STATIC / p[1:]).read_bytes(),
                 "text/javascript" if p.endswith("js") else "text/css",
             )
+        if p == "/cutouts":
+            return self.send(list(store.cutouts()))
         if p == "/init":
             return self.send(
                 {

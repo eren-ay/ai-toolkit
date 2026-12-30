@@ -8,7 +8,9 @@ The progress bar shows the current operation and total elapsed time. It moves co
 
 For an edit, choose **Edit photo 1** and put the source first, followed by up to seven optional reference images. Tell Muse what to change and which reference numbers to use. Click **Ask Muse & edit**. **Edit result** uses the displayed full-resolution image as the source, even when zoomed to the face. Choose **Source** or **Edited** to compare. Edits approximate the source aspect ratio at about 1.3 MP and skip face refinement. Generative edits can also change nearby details.
 
-Select **Custom selection…** in the reference menu to start with empty slots. Choose or upload one to eight photos and click **Use photos**. **Cancel** and Escape preserve your current set. To change just one reference, click its thumbnail or **Choose / upload**.
+Select **Custom selection…** in the reference menu to start with empty slots. Choose or upload one to eight photos and click **Use photos**. **Cancel** and Escape preserve your current set. To change just one reference, click its swap button or select its slot inside **Choose / upload**.
+
+Open **Choose / upload → Person only**, select a character and click a saved reference cutout. Switch to **Photos** to mix in originals or backgrounds. In **Edit photo 1**, keep the source first and add cutouts in the following slots. To create another cutout, apply a reference mask in **Select images**. The picker uses the saved crop, cleanup and mask on a neutral gray background. Full previews and generation inputs are saved locally under the pilot’s `cutouts` folder so later mask edits leave past runs reproducible. A cutout without a detectable face still guides the scene and is skipped during face refinement.
 
 For **New scene**, add a portrait and a room or landscape. Photos without one clear face are automatically labeled **BG**. **Add background** in the picker forces this role even if the room contains a face. For example, “Place the person from @1 in the bedroom from @2. Match the window light.” Backgrounds count toward the eight inputs and keep their image numbers. A background-only scene skips face refinement.
 

@@ -10,7 +10,19 @@ function applyReferences(next) {
   field.value = field.value.replace(positions, (text, prefix, number) => {
     const key = selected[Number(number) - 1];
     if (!key) return text;
-    const index = next.indexOf(key);
+    let index = next.indexOf(key);
+    // Keep tags when switching a library original to its own mask (or back).
+    // If both versions were selected, removal must still flag the missing tag.
+    if (index < 0) {
+      const replacement = next[Number(number) - 1];
+      if (
+        replacement &&
+        !selected.includes(replacement) &&
+        (replacement.startsWith('c5-' + key + '-') || key.startsWith('c5-' + replacement + '-'))
+      ) {
+        index = Number(number) - 1;
+      }
+    }
     return index < 0 ? '@missing' + number : prefix + (index + 1);
   });
   selected = next;

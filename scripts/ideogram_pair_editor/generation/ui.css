@@ -297,6 +297,35 @@ h2 {
   margin-left: auto;
   color: var(--mint);
 }
+#libraryTools {
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+#libraryTools [aria-pressed='true'] {
+  background: #14312e;
+}
+#cutoutCharacter {
+  margin: 0 0 0 auto;
+  width: auto;
+  font-size: 13px;
+}
+#cutoutCharacter[hidden] {
+  display: none;
+}
+#cutoutNote {
+  margin: 0 0 6px;
+  font-size: 13px;
+}
+#library .tile img {
+  background: #101419;
+}
+#picker .tile span {
+  max-width: calc(100% - 6px);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
 #library {
   overflow: auto;
   display: grid;

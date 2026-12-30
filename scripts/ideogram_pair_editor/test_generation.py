@@ -51,6 +51,72 @@ class ProgressTests(unittest.TestCase):
 
 
 class GenerationTests(unittest.TestCase):
+    def test_saved_person_reference_is_versioned_and_keeps_mask_pixels(self):
+        import description_views
+        import subject
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch.dict(os.environ, PAIR_TEST_WORK=str(root / "v5/refine/play")):
+                from generation import reference_store as store
+
+            source = root / "char-5"
+            source.mkdir()
+            name = "char-5/005.png"
+            Image.new("RGB", (160, 160), "red").save(root / name)
+            token = "1" * 32
+            folder = root / "subjects" / name
+            folder.mkdir(parents=True)
+            mask = Image.new("L", (160, 160))
+            mask.paste(255, (40, 0, 160, 160))
+            mask_path = folder / (token + ".png")
+            mask.save(mask_path)
+            choice = {
+                "role": "both",
+                "ref": [20, 0, 150, 160],
+                "subjects": {"ref": {"token": token}},
+            }
+            choices = {name: choice, "char-5/other.png": {"subjects": {"target": {}}}}
+            with (
+                patch.object(store, "SOURCE", source),
+                patch.object(store, "CUTOUTS", root / "cutouts"),
+                patch.object(store, "LIBRARY", {"005": root / name}),
+                patch.object(subject, "ROOT", root / "subjects"),
+                patch.object(description_views, "get_choices", return_value=choices),
+            ):
+                (key,) = store.cutouts()
+                self.assertTrue(key.startswith("c5-005-"))
+                self.assertTrue(store.thumbnail(key))
+                self.assertFalse(store.CUTOUTS.exists())
+                original, snapshot = store.ordered(["005", key], edit=True)
+                self.assertEqual(original, str(root / name))
+                self.assertEqual(store.ordered([key]), [snapshot])
+                with Image.open(snapshot) as im:
+                    self.assertEqual(im.size, (130, 160))
+                    self.assertEqual(im.getpixel((0, 0)), (192, 192, 192))
+                    self.assertEqual(im.getpixel((25, 0)), (255, 0, 0))
+                choice["ref"] = None
+                (updated,) = store.cutouts()
+                self.assertNotEqual(updated, key)
+                mask_path.unlink()
+                self.assertFalse(store.cutouts())
+                self.assertEqual(store.ordered([key]), [snapshot])
+                for bad in (updated, "../" + key):
+                    with self.assertRaises(ValueError):
+                        store.photo(bad)
+
+    def test_body_only_cutout_is_skipped_only_for_face_guidance(self):
+        with patch.dict(os.environ, PAIR_TEST_WORK="/tmp/test/v5/refine/play"):
+            from generation import reference_store as store
+
+        scene = {
+            "refs": ["room", "body", "portrait"],
+            "backgrounds": [1],
+            "faceless": [2],
+        }
+        self.assertEqual(store.identity_refs(scene), ["portrait"])
+        self.assertEqual(scene["refs"], ["room", "body", "portrait"])
+
     def test_ordered_inputs_and_edit_uploads(self):
         with tempfile.TemporaryDirectory() as tmp:
             with patch.dict(

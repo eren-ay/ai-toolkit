@@ -148,6 +148,15 @@ def room():
 
 
 def execute(job, m, c, update):
+    if c.get("task") != "edit":
+        # A body-only mask can guide the scene without supplying a usable face.
+        update("Checking references for face refinement…")
+        c["faceless"] = [
+            i
+            for i, path in enumerate(c["refs"], 1)
+            if store.CUTOUT_KEY.fullmatch(Path(path).stem)
+            and not store.cutout_has_face(path)
+        ]
     path = {m: MODELS[m]}
     (job / "models.json").write_text(json.dumps(path))
     (job / "scenes.json").write_text(json.dumps([c], indent=2))
@@ -179,7 +188,7 @@ def execute(job, m, c, update):
                 timeout=1200,
             )
             if c.get("task") != "edit" and not store.identity_refs(c):
-                # Background-only scenes have no identity to refine. Keep the
+                # No usable portrait for refinement. Keep the
                 # viewer's normal Before/Refined paths without another GPU pass.
                 dst = job / "hi_detail" / m / "custom.png"
                 dst.parent.mkdir(parents=True, exist_ok=True)
@@ -190,7 +199,9 @@ def execute(job, m, c, update):
                             "model": m,
                             "applied": False,
                             "crop": False,
-                            "reason": "Background only",
+                            "reason": "No reference face"
+                            if c.get("faceless")
+                            else "Background only",
                         }
                     )
                 )

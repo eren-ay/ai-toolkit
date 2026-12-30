@@ -8,8 +8,16 @@ const slotsFor = (keys) => Array.from({ length: Math.min(setup.maxRefs, keys.len
 const isEdit = () => $('task').value === 'edit';
 const uploadRoute = () => (isEdit() ? '/edit-upload' : '/upload');
 const isBackground = (key) => key.startsWith('b');
-const labelFor = (k) =>
-  isBackground(k) ? 'BG · ' + k.slice(1, 5) : /^[ue]/.test(k) ? '↑ ' + k.slice(1, 6) : k;
+const isCutout = (key) => key.startsWith('c');
+let cutoutKeys = [],
+  personOnly = false;
+function labelFor(k) {
+  if (isCutout(k)) {
+    const [character, name] = k.split('-');
+    return 'Cut · ' + (character === 'c5' ? name : character.toUpperCase() + ' ' + name.slice(-5));
+  }
+  return isBackground(k) ? 'BG · ' + k.slice(1, 5) : /^[ue]/.test(k) ? '↑ ' + k.slice(1, 6) : k;
+}
 function button(text, title, action) {
   const b = document.createElement('button');
   b.textContent = text;
@@ -25,6 +33,13 @@ function tile(key, title, action, badge) {
     const im = new Image();
     im.src = '/ref/' + key;
     im.draggable = false;
+    if (isCutout(key)) {
+      im.onerror = () => {
+        b.disabled = true;
+        b.title = 'Cutout unavailable. Check the mask in Select images.';
+        im.alt = 'Unavailable';
+      };
+    }
     b.dataset.key = key;
     b.draggable = true;
     im.alt = '';
@@ -61,8 +76,44 @@ function openPicker(i, initial = selected) {
     ? 'Photo 1 is the source to edit. Add optional references and describe what to change.'
     : 'Add photos of one person. Images without a clear face are labeled BG and used as backgrounds.';
   $('feedback').textContent = '';
-  drawPicker();
+  showLibrary(false);
   $('picker').showModal();
+}
+async function showLibrary(people) {
+  personOnly = people;
+  $('photos').setAttribute('aria-pressed', String(!people));
+  $('personOnly').setAttribute('aria-pressed', String(people));
+  const filter = $('cutoutCharacter'),
+    note = $('cutoutNote');
+  filter.hidden = true;
+  note.hidden = !people;
+  cutoutKeys = [];
+  drawPicker();
+  if (!people) return;
+  note.textContent = 'Loading saved cutouts…';
+  try {
+    const response = await fetch('/cutouts');
+    if (!response.ok) throw Error();
+    const keys = await response.json();
+    if (!personOnly) return;
+    cutoutKeys = keys;
+    const preferred = filter.value || 'c5';
+    const characters = [...new Set(keys.map((k) => k.split('-')[0]))];
+    filter.replaceChildren(
+      ...characters.map((id) => {
+        const count = keys.filter((k) => k.startsWith(id + '-')).length;
+        return new Option('Char ' + id.slice(1) + ' (' + count + ')', id);
+      }),
+    );
+    if (characters.includes(preferred)) filter.value = preferred;
+    filter.hidden = !characters.length;
+    note.textContent = keys.length
+      ? 'Saved reference cutouts. To add more, apply a reference mask in Select images.'
+      : 'No cutouts yet. Apply a reference mask in Select images first.';
+    drawPicker();
+  } catch {
+    note.textContent = 'Could not load cutouts. Click Person only to retry.';
+  }
 }
 function choose(k) {
   const at = draft.indexOf(k);
@@ -72,7 +123,7 @@ function choose(k) {
   } else {
     draft[slot] = k;
     if (draft.length < setup.maxRefs) slot = draft.length;
-    else slot = (slot + 1) % setup.maxRefs;
+    else slot = Math.min(slot + 1, setup.maxRefs - 1);
   }
   $('feedback').textContent = '';
   drawPicker();
@@ -137,7 +188,9 @@ function drawPicker() {
   $('choice').textContent = (draft[slot] ? 'Replace ' : 'Fill ') + 'slot ' + (slot + 1);
   $('apply').disabled = !draft.length || uploading;
   $('apply').textContent = 'Use ' + draft.length + (draft.length === 1 ? ' photo' : ' photos');
-  const keys = [...setup.uploads.filter((k) => isEdit() || !k.startsWith('e')), ...setup.library];
+  const keys = personOnly
+    ? cutoutKeys.filter((k) => k.startsWith($('cutoutCharacter').value + '-'))
+    : [...setup.uploads.filter((k) => isEdit() || !k.startsWith('e')), ...setup.library];
   if ($('library').dataset.keys !== keys.join()) {
     $('library').dataset.keys = keys.join();
     $('library').replaceChildren(
@@ -170,7 +223,7 @@ async function uploadPhotos(files, direct = false, background = false) {
     sync();
   }
   for (const id of ['upload', 'background', 'clear', 'apply', 'cancel']) $(id).disabled = true;
-  $('slots').inert = $('library').inert = true;
+  $('slots').inert = $('library').inert = $('libraryTools').inert = true;
   try {
     const keys = [];
     for (const file of files) {
@@ -213,7 +266,7 @@ async function uploadPhotos(files, direct = false, background = false) {
     uploading = false;
     uploadButton.removeAttribute('aria-busy');
     for (const id of ['upload', 'background', 'clear', 'cancel']) $(id).disabled = false;
-    $('slots').inert = $('library').inert = false;
+    $('slots').inert = $('library').inert = $('libraryTools').inert = false;
     if (direct) {
       pending = false;
       $('inputs').inert = false;
@@ -222,7 +275,10 @@ async function uploadPhotos(files, direct = false, background = false) {
   }
 }
 document.addEventListener('DOMContentLoaded', () => {
-  $('edit').onclick = () => openPicker(selected.length % setup.maxRefs);
+  $('edit').onclick = () => openPicker(selected.length);
+  $('photos').onclick = () => showLibrary(false);
+  $('personOnly').onclick = () => showLibrary(true);
+  $('cutoutCharacter').onchange = drawPicker;
   $('picker').oncancel = (e) => {
     if (uploading) e.preventDefault();
   };
