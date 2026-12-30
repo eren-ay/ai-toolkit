@@ -69,6 +69,33 @@ class TestStudioPrompts(unittest.TestCase):
             with self.assertRaises(ValueError):
                 prompts.validate(doc, 7)
 
+    def test_reference_tags(self):
+        self.assertEqual(
+            prompts.resolve_mentions("Use @1 and @Image 2 with @8.", 8),
+            "Use image 1 and image 2 with image 8.",
+        )
+        literal = "a@12.com @7up @@2 @everyone"
+        self.assertEqual(prompts.resolve_mentions(literal, 2), literal)
+        for text in ("@0", "@4", "@missing1", "image 4", "picture 5", "@image4"):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                prompts.resolve_mentions(text, 3)
+
+    def test_tags_in_edited_caption(self):
+        doc = prompts.direct(self.case)
+        fields = doc["instruction_caption"]
+        fields["high_level_instruction"] = "Edit @1."
+        fields["content_change_instructions"] = [
+            {"type": "general_edits", "desc": "Match @3."}
+        ]
+        result = prompts.validate(doc, 3)["instruction_caption"]
+        self.assertEqual(result["high_level_instruction"], "Edit image 1.")
+        self.assertEqual(
+            result["content_change_instructions"][0]["desc"], "Match image 3."
+        )
+        self.assertEqual(fields["high_level_instruction"], "Edit @1.")
+        with self.assertRaises(ValueError):
+            prompts.validate(doc, 2)
+
     def test_magic_inputs(self):
         doc = prompts.direct(self.case)
 

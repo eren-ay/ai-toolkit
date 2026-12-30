@@ -46,15 +46,21 @@ function sync() {
     stale = draftFor !== fingerprint(),
     magic = ['magic', 'combined'].includes(s.mode);
   const valid =
-    setup && s.prompt && selected.length && Number.isInteger(s.seed) && s.seed >= 0 && s.seed <= 4294967295;
+    validateTags() &&
+    setup &&
+    s.prompt &&
+    selected.length &&
+    Number.isInteger(s.seed) &&
+    s.seed >= 0 &&
+    s.seed <= 4294967295;
   $('ask').disabled = !valid || busy || pending || !$('pause').checked;
   $('ask').textContent = isEdit() ? 'Ask Muse & edit' : 'Ask Muse & generate';
   $('editResult').disabled = pending || !current();
   $('reset').hidden = isEdit();
   $('promptLabel').textContent = isEdit() ? 'What should change?' : 'Your instruction';
   $('prompt').placeholder = isEdit()
-    ? 'Change the jacket in image 1 to green. Keep the face and background.'
-    : 'Describe the scene, pose, clothing and lighting.';
+    ? 'Change the jacket in @1 to match @2. Keep the face and background.'
+    : 'Type @ to select a reference. Describe the scene, pose and lighting.';
   $('recipe').textContent = isEdit()
     ? 'Edit photo 1 · Match framing · No face pass'
     : '960 × 1344 · 12 steps · 640 px face pass';
@@ -261,7 +267,7 @@ function clearCaption() {
   $('editor').open = false;
 }
 function changeTask() {
-  if (!isEdit() && selected.some((k) => k.startsWith('e'))) selected = preset().refs.slice();
+  if (!isEdit() && selected.some((k) => k.startsWith('e'))) applyReferences(preset().refs.slice());
   clearCaption();
   refs();
   problem();
@@ -324,9 +330,7 @@ $('set').onchange = () => {
     return;
   }
   exampleKey = $('set').value;
-  selected = preset().refs.slice();
-  refs();
-  sync();
+  applyReferences(preset().refs.slice());
 };
 $('random').onclick = () => {
   $('seed').value = crypto.getRandomValues(new Uint32Array(1))[0];
@@ -502,8 +506,7 @@ window.addEventListener('message', async (e) => {
     }
     if (d.key) {
       $('task').value = 'scene';
-      selected = [d.key];
-      refs();
+      applyReferences([d.key]);
     }
     if (!d.caption) {
       draftFor = '';

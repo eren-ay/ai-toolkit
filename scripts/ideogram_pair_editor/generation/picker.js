@@ -2,6 +2,7 @@ let selected = [],
   draft = [],
   slot = 0,
   uploading = false,
+  draggedKey = null,
   exampleKey = 'garden_r3';
 const slotsFor = (keys) => Array.from({ length: Math.min(setup.maxRefs, keys.length + 1) }, (_, i) => i);
 const isEdit = () => $('task').value === 'edit';
@@ -21,6 +22,9 @@ function tile(key, title, action, badge) {
   if (key) {
     const im = new Image();
     im.src = '/ref/' + key;
+    im.draggable = false;
+    b.dataset.key = key;
+    b.draggable = true;
     im.alt = '';
     b.append(im);
   } else b.textContent = '+ Add';
@@ -38,13 +42,8 @@ function refs() {
   if (match) exampleKey = match;
   $('refs').replaceChildren(
     ...slotsFor(selected).map((i) => {
-      const k = selected[i];
-      return tile(
-        k,
-        k ? 'Replace ' + labelFor(k) : 'Add photo',
-        () => openPicker(i),
-        k ? i + 1 + ' · ' + labelFor(k) : String(i + 1),
-      );
+      if (selected[i]) return referenceCard(i);
+      return tile(null, 'Add photo', () => openPicker(i), String(i + 1));
     }),
   );
 }
@@ -86,6 +85,25 @@ function drawPicker() {
     );
     pick.setAttribute('aria-pressed', String(slot === i));
     group.append(pick);
+    group.ondragover = (e) => {
+      if (!draggedKey) return;
+      e.preventDefault();
+      group.classList.add('highlight');
+    };
+    group.ondragleave = () => group.classList.remove('highlight');
+    group.ondrop = (e) => {
+      if (!draggedKey) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const old = draft.indexOf(draggedKey);
+      slot = i;
+      if (old < 0) choose(draggedKey);
+      else {
+        draft.splice(i, 0, draft.splice(old, 1)[0]);
+        drawPicker();
+      }
+      draggedKey = null;
+    };
     if (k) {
       const tools = document.createElement('div');
       for (const d of [-1, 1]) {
@@ -126,15 +144,22 @@ function drawPicker() {
     b.lastChild.textContent = (pos >= 0 ? pos + 1 + ' · ' : '') + labelFor(keys[i]);
   });
 }
-async function uploadPhotos(files) {
+async function uploadPhotos(files, direct = false) {
   if (!files.length || uploading) return;
-  const msg = $('feedback');
-  if (files.length > setup.maxRefs || (files.length > 1 && draft.length + files.length > setup.maxRefs)) {
+  const msg = $(direct ? 'problem' : 'feedback');
+  msg.hidden = false;
+  const currentPhotos = direct ? selected : draft;
+  if ((direct || files.length > 1) && currentPhotos.length + files.length > setup.maxRefs) {
     msg.textContent =
       'Up to ' + setup.maxRefs + ' photos. Remove photos or clear the slots before adding this batch.';
     return;
   }
   uploading = true;
+  if (direct) {
+    pending = true;
+    $('inputs').inert = true;
+    sync();
+  }
   for (const id of ['upload', 'clear', 'apply', 'cancel']) $(id).disabled = true;
   $('slots').inert = $('library').inert = true;
   try {
@@ -154,7 +179,12 @@ async function uploadPhotos(files) {
       if (!setup.uploads.includes(result.key)) setup.uploads.unshift(result.key);
       if (!keys.includes(result.key)) keys.push(result.key);
     }
-    if (keys.length === 1) choose(keys[0]);
+    if (direct) {
+      const next = [...new Set([...selected, ...keys])];
+      if (next.length === selected.length) throw Error('These photos are already selected.');
+      applyReferences(next);
+      problem();
+    } else if (keys.length === 1) choose(keys[0]);
     else {
       draft = [...new Set([...draft, ...keys])];
       slot = Math.min(draft.length, setup.maxRefs - 1);
@@ -166,7 +196,11 @@ async function uploadPhotos(files) {
     uploading = false;
     for (const id of ['upload', 'clear', 'cancel']) $(id).disabled = false;
     $('slots').inert = $('library').inert = false;
-    drawPicker();
+    if (direct) {
+      pending = false;
+      $('inputs').inert = false;
+      sync();
+    } else drawPicker();
   }
 }
 document.addEventListener('DOMContentLoaded', () => {
@@ -176,9 +210,7 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   $('cancel').onclick = () => $('picker').close();
   $('apply').onclick = () => {
-    selected = draft.slice();
-    refs();
-    sync();
+    applyReferences(draft.slice());
     $('picker').close();
   };
   $('clear').onclick = () => {
@@ -192,9 +224,40 @@ document.addEventListener('DOMContentLoaded', () => {
     uploadPhotos([...e.target.files]);
     e.target.value = '';
   };
-  $('picker').ondragover = (e) => e.preventDefault();
-  $('picker').ondrop = (e) => {
+  $('picker').addEventListener('dragstart', (e) => {
+    const key = e.target.closest('.tile')?.dataset.key;
+    if (!key) return;
+    draggedKey = key;
+    e.dataTransfer.setData('text/plain', key);
+  });
+  $('picker').addEventListener('dragend', () => {
+    draggedKey = null;
+    $('slots')
+      .querySelectorAll('.highlight')
+      .forEach((el) => el.classList.remove('highlight'));
+  });
+  function addFiles(files) {
+    if (!setup || pending || uploading || $('comparison').open || $('referencePreview').open) return;
+    uploadPhotos([...files], !$('picker').open);
+  }
+  document.addEventListener('dragover', (e) => {
+    if (!e.dataTransfer.types.includes('Files')) return;
     e.preventDefault();
-    uploadPhotos([...e.dataTransfer.files]);
-  };
+    e.dataTransfer.dropEffect = 'copy';
+    if (!$('picker').open) $('refs').classList.add('dropping');
+  });
+  document.addEventListener('dragleave', (e) => {
+    if (!e.relatedTarget) $('refs').classList.remove('dropping');
+  });
+  document.addEventListener('drop', (e) => {
+    $('refs').classList.remove('dropping');
+    if (!e.dataTransfer.files.length) return;
+    e.preventDefault();
+    addFiles(e.dataTransfer.files);
+  });
+  document.addEventListener('paste', (e) => {
+    if (!e.clipboardData.files.length) return;
+    e.preventDefault();
+    addFiles(e.clipboardData.files);
+  });
 });

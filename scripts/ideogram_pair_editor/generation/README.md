@@ -8,6 +8,10 @@ For an edit, choose **Edit photo 1** and put the source first, followed by up to
 
 Select **Custom selection…** in the reference menu to start with empty slots. Choose or upload one to eight photos and click **Use photos**. **Cancel** and Escape preserve your current set. To change just one reference, click its thumbnail or **Choose / upload**.
 
+Drop photos from your desktop or paste an image into Generation to append it. Click a photo to inspect it or use its swap button to replace it. You can drag to reorder on the main page or within the picker. Drag a library photo onto a slot to fill it.
+
+Type **@** in the instruction to choose a thumbnail with the arrow keys and Enter or Tab. Click a numbered badge or drag a photo into the instruction to insert its tag. For example, “Keep the pose in @1 and use the jacket from @2.” The server translates tags to image numbers before prompting. Tags follow photos when reordered. Replace or delete any missing tag after removing a photo. In edit mode the first slot always determines the source.
+
 In **Descriptions**, open **Test**. **Use reference** imports the exact selected view as the primary input. The picker lets you add up to seven more, reorder or upload. **Use target** copies scene, clothing, expression, camera, pose and lighting information into the brief. It does not send the target image to the generator. In **Review**, **Use pair** imports the displayed reference and current instruction JSON, including edits. With an empty instruction it uses the matching target description if available. These actions leave approvals, roles and training pairs unchanged.
 
 Select a manual mode, choose **Build JSON**, edit any field, use **Validate & format** and then run the JSON. The server checks the five instruction fields again before rendering. Rebuild the caption after changing the prompt, mode, seed or references. Switching only the model preserves edited JSON. **Use settings** reloads the saved caption and inputs.

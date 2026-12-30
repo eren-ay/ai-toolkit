@@ -14,14 +14,41 @@ from PIL import Image, ImageDraw, ImageOps
 MODES = ("direct", "muse", "magic", "combined")
 
 
+# Match Image Studio's one-based tags without changing emails or usernames.
+MENTION = re.compile(
+    r"(?<![\w@])(@(?:image[ \t]*)?|image[ \t]*#?[ \t]*|picture[ \t]+)([0-9]+)(?!\w)",
+    re.IGNORECASE,
+)
+
+
+def resolve_mentions(text, count):
+    """Resolve tags at the model boundary, preserving the user's brief in history."""
+    if re.search(r"(?<![\w@])@missing[0-9]+\b", text, re.IGNORECASE):
+        raise ValueError(
+            "A tagged photo was removed. Replace its missing tag or delete it."
+        )
+
+    def replace(match):
+        index = int(match[2])
+        if not 1 <= index <= count:
+            raise ValueError(
+                f"{match[0]} has no matching photo. Choose from @1 to @{count}."
+            )
+        return f"image {index}" if match[1].startswith("@") else match[0]
+
+    return MENTION.sub(replace, text)
+
+
 def validate(doc, count):
     doc = muse.normalize(doc)
+    fields = doc["instruction_caption"]
+    fields[muse.FIELDS[0]] = resolve_mentions(fields[muse.FIELDS[0]], count)
+    for field in muse.FIELDS[1:]:
+        for entry in fields[field]:
+            entry["desc"] = resolve_mentions(entry["desc"], count)
     raw = muse.compact(doc)
     if len(raw) > 12000 or "--" in raw:
         raise ValueError("Use at most 12,000 characters and remove inline -- flags.")
-    for number in re.findall(r"\bimage\s*#?\s*(\d+)\b|@(\d+)", raw, re.IGNORECASE):
-        if not 1 <= int(number[0] or number[1]) <= count:
-            raise ValueError("An image number exceeds the selected references.")
     return doc
 
 

@@ -6,6 +6,7 @@
     <title>Char 5 · Test studio</title>
     <link rel="stylesheet" href="/ui.css" />
     <script defer src="/picker.js"></script>
+    <script defer src="/references.js"></script>
     <script defer src="/ui.js"></script>
   </head>
   <body>
@@ -55,17 +56,23 @@
           <option value="crossing_full_r3">004 + 023 + 026</option>
           <option value="crossing_full_r2">004 + 023</option>
         </select>
-        <div id="refs"></div>
+        <div id="refs" aria-label="Selected photos"></div>
+        <p id="tagHint">Type @ or click a tag · Drop or paste photos · Drag to reorder</p>
         <div class="row">
           <label for="prompt" id="promptLabel">Your instruction</label
           ><button id="reset">Load example</button>
         </div>
         <textarea
           id="prompt"
+          aria-describedby="tagHint tagError"
+          aria-autocomplete="list"
+          aria-controls="tagMenu"
           maxlength="1800"
           rows="4"
           placeholder="Describe clothing, pose, lighting and location."
         ></textarea>
+        <div id="tagMenu" hidden role="listbox" aria-label="Tag a photo"></div>
+        <p id="tagError" role="alert" hidden></p>
         <p id="problem" role="alert" hidden></p>
         <label class="consent"
           ><input type="checkbox" id="pause" />
@@ -148,6 +155,15 @@
         SFace and AdaFace show average similarity to eight other Char 5 photos. Higher values indicate closer
         matches. AdaFace also guides refinement. Check the poses and faces visually.
       </p>
+    </dialog>
+    <dialog id="referencePreview" aria-labelledby="previewTitle">
+      <div class="row heading">
+        <strong id="previewTitle"></strong>
+        <button id="zoomPhoto">Actual size</button>
+        <button id="tagPhoto">Insert tag</button>
+        <button id="closePhoto">Close</button>
+      </div>
+      <div id="previewPane"><img id="previewPhoto" alt="Selected reference" /></div>
     </dialog>
     <dialog id="picker" aria-labelledby="pickerTitle">
       <div class="row heading">

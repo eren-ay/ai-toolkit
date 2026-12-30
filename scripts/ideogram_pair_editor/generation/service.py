@@ -185,7 +185,7 @@ class Page(BaseHTTPRequestHandler):
             return self.send(
                 (STATIC / "index.html").read_bytes(), "text/html; charset=utf-8"
             )
-        if p in ["/ui.js", "/ui.css", "/picker.js"]:
+        if p in ["/ui.js", "/ui.css", "/picker.js", "/references.js"]:
             return self.send(
                 (STATIC / p[1:]).read_bytes(),
                 "text/javascript" if p.endswith("js") else "text/css",
@@ -217,6 +217,15 @@ class Page(BaseHTTPRequestHandler):
                 else:
                     s.update(busy=True, status="Model comparison running…")
             return self.send(dict(**s, results=records(), muse=running()))
+        if p.startswith("/photo/"):
+            try:
+                photo = store.photo(p[7:])
+                return self.send(
+                    photo.read_bytes(),
+                    "image/png" if photo.suffix == ".png" else "image/jpeg",
+                )
+            except (ValueError, OSError):
+                return self.send_error(404)
         if p.startswith("/ref/"):
             try:
                 thumb = store.thumbnail(p[5:])
@@ -283,8 +292,9 @@ class Page(BaseHTTPRequestHandler):
                 raise ValueError("Choose your reference images.")
             m, c = recipe(d)
             d["prompt"] = d["prompt"].strip()
+            brief = prompts.resolve_mentions(d["prompt"], len(c["refs"]))
             if self.path == "/draft":
-                return self.send({"caption": preview(mode, c, d)})
+                return self.send({"caption": preview(mode, c, dict(d, prompt=brief))})
             if not auto:
                 doc = prompts.validate(d["caption"], len(c["refs"]))
                 if self.path == "/validate":
@@ -319,7 +329,7 @@ class Page(BaseHTTPRequestHandler):
             with lock:
                 state.update(id=j.name, busy=True, status="Checking GPU availability…")
             threading.Thread(
-                target=worker, args=(j, m, c, handle, d["prompt"] if auto else None)
+                target=worker, args=(j, m, c, handle, brief if auto else None)
             ).start()
         except Exception:
             handle.close()
