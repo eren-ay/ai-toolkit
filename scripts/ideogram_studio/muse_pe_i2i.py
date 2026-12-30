@@ -68,6 +68,16 @@ def image_part(image):
     return {"type": "image_url", "image_url": {"url": uri}}
 
 
+def validate_caption(text, count, training):
+    validate_tags(text, count)
+    if training:
+        ordinal = ("second", "third", "fourth")[count - 1]
+        mention = re.search(rf"\b{ordinal} (?:image|photo(?:graph)?|picture|reference)\b", text, re.I)
+        if (TARGET.search(text) or mention or "reference target" in text.lower()
+                or any(int(n) > count for n in SLOT.findall(text))):
+            raise ValueError("Muse mentioned the private target. Retry before using this caption.")
+
+
 def parse_reply(response, count, training):
     try:
         choice = response["choices"][0]
@@ -87,14 +97,8 @@ def parse_reply(response, count, training):
         ratio and not re.fullmatch(r"[1-9]\d*:[1-9]\d*", ratio)
     ) or (follow and not TAG.fullmatch(follow)):
         raise ValueError("Muse returned an incomplete instruction or invalid ratio. Please retry.")
-    validate_tags(text, count)
+    validate_caption(text, count, training)
     validate_tags(follow, count)
-    if training:
-        ordinal = ("second", "third", "fourth")[count - 1]
-        mention = re.search(rf"\b{ordinal} (?:image|photo(?:graph)?|picture|reference)\b", text, re.I)
-        if (TARGET.search(text) or mention or "reference target" in text.lower()
-                or any(int(n) > count for n in SLOT.findall(text))):
-            raise ValueError("Muse mentioned the private target. Retry before using this caption.")
     return doc
 
 

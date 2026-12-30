@@ -177,6 +177,26 @@ position or elapsed time and the current stage, including GPU handoffs.
 Percentages indicate workflow stages. Qwen and H3 sampling counts come
 from the image worker. Cached operations may skip stages.
 
+## Qwen default and Refine history
+
+After the activity panel patch, apply this change once to the custom checkout
+if `refine_ui.py` does not yet define `recover_board`. Wait until the queue is idle.
+
+```sh
+defaults="$PWD/scripts/ideogram_studio/qwen-default-refine.patch"
+git -C "$STUDIO" apply --check "$defaults"
+git -C "$STUDIO" apply "$defaults"
+(cd "$STUDIO" && PYTHONPATH=src .venv/bin/python -m unittest test_qwen_backend test_refine)
+systemctl --user restart image-studio
+```
+
+Reload port 7860. Qwen Image 2.1 Uncensored FP8 opens with direct prompting.
+Use **Muse · PE-I2I** for optional rewriting. The model selector still offers
+Ideogram and MiniMax H3. Refine sends the browser’s workspace key each time
+you start from a result or upload a baseline. If local storage is unavailable,
+the key lasts for the tab session or, with all browser storage disabled, until
+the page closes or reloads. Save important results before leaving in those cases.
+
 ## Live tests
 
 With both services running locally and the GPU available, run the following from the AI Toolkit root. Tests use synthetic images, run real inference and remove their generated results. Set `AITK_TEST_LORA` to a local Ideogram LoRA path to include the adapter test. Supply `AI_TOOLKIT_AUTH` if the UI requires it.

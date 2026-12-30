@@ -539,7 +539,7 @@ function renderVersions() {
       const link = el('a', '+ Mask', 'addMask');
       link.title = 'Select a character with SAM and keep both versions';
       link.setAttribute('aria-label', 'Add mask for ' + (idx === 0 ? 'reference' : 'target'));
-      link.href = '/?' + new URLSearchParams({ image: p, mask: k, ref, target, views });
+      link.href = '/ideogram?' + new URLSearchParams({ image: p, mask: k, ref, target, views });
       tabs.append(link);
       continue;
     }

@@ -5,9 +5,49 @@
 Open **Pair Studio** in the desktop application launcher or run `./open.sh` from this directory.
 The editor listens on [127.0.0.1:8676](http://127.0.0.1:8676/). It reads the five folders
 under `/hdd/dataset-syntetic-persons`. The source directory is read-only to the editor.
-The SQLite database and timestamped exports live in `datasets/character-consistency`
-under the AI Toolkit project. The database stores file paths, choices, crop rectangles, prompts and approvals.
+Data stays in the local `datasets/character-consistency` working directory.
 Keep the source files in place while reviewing them.
+
+## Qwen Image 2.1 Uncensored FP8
+
+The home page opens the Char 5 workspace. It uses the local [Image Studio](../ideogram_studio/README.md)
+on port 7860 with the Qwen and Muse PE-I2I integrations. Both services must be running for inference.
+The library, captions, history, exports and optional reference crops live in
+`qwen-studio/char-5` under the working directory. They stay separate from the Ideogram database.
+
+1. Select **New pair** or **Change photos**. Pick one original target and two or three
+   ordered references. Selecting a photo already in use swaps the slots. The optional
+   head-and-shoulders crop applies only to the first reference. A different order, crop
+   choice or target opens a separate pair.
+2. Click **Muse PE-I2I** to draft an English training instruction. Muse sees the target
+   after the references. Edit the plain instruction in the caption field. Use
+   `<image1>`, `<image2>` and, when applicable, `<image3>` to refer to the inputs.
+   **Draft missing** skips existing captions and evaluation pairs. Pause finishes the
+   current request. If there are three failures the batch stops for inspection.
+3. **Run comparison** sends Qwen the references and saved instruction directly with
+   the chosen seed. Output dimensions follow the target aspect ratio on a 32-pixel
+   grid. Target pixels are excluded. The history keeps each run’s exact caption.
+   **Slide** reveals the original on the left. **2 vs 3 refs** compares saved runs
+   sharing a target, first two inputs, seed and resolution. Check **Run details**
+   for caption differences before drawing conclusions about reference count.
+4. **Face** uses OpenCV YuNet boxes. The SFace cosine measures facial similarity
+   only. Check pose, framing, expression and artifacts visually. Small or ambiguous
+   faces may score poorly or be unavailable. For crops and measurements, set
+   `PAIR_FACE_ASSETS` to the directory containing `analysis/face_detection_yunet_2023mar.onnx`
+   and `analysis/face_recognition_sface_2021dec.onnx` if the local Fusion assets are elsewhere.
+5. Save and approve reviewed instructions individually. Edits clear approval.
+   An optional `evaluation.json` list of source basenames in the Char 5 workspace
+   excludes those photos in every role from approval, batch drafting and exports.
+   **Export approved** creates a timestamped snapshot with separate two- and
+   three-reference datasets. Each target PNG has a matching text caption. The
+   ordered reference folders use the same filenames. `datasets.json` holds
+   the dataset settings and `manifest.json` records source hashes and provenance.
+   Training is a separate step.
+
+## Ideogram 4.6
+
+The [Ideogram workspace](http://127.0.0.1:8676/ideogram) and [Descriptions](http://127.0.0.1:8676/descriptions)
+remain available. Click the Pair Studio logo to return to Qwen.
 
 1. In **Select images**, choose a character and mark each photo **Reference** (identity),
    **Target** (desired result), both, or **Skip**. Shortcuts are R, T, B and X.

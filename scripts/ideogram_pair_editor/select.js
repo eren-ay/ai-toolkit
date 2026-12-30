@@ -910,7 +910,7 @@ function renderQueue() {
       const adjust = el('a', 'Edit selections →');
       const dest = data.images[g.folder].find((n) => !marked(role(n))) || data.images[g.folder][0];
       if (dest) {
-        adjust.href = '/?' + new URLSearchParams({ image: dest });
+        adjust.href = '/ideogram?' + new URLSearchParams({ image: dest });
         omitted.append(adjust);
       }
       d.append(omitted);
@@ -934,7 +934,7 @@ function renderQueue() {
             im.alt = base(p[k]);
             im.title = roleNames[k] + ' · ' + (mode || '') + ' · ' + base(p[k]);
             const link = el('a');
-            link.href = '/?' + new URLSearchParams({ image: p[k] });
+            link.href = '/ideogram?' + new URLSearchParams({ image: p[k] });
             link.append(im);
             row.append(link);
           }
@@ -1113,7 +1113,7 @@ async function runBatch(action) {
 function show() {
   const run = location.hash === '#batch';
   if (run && (saving || !leaveCrop())) {
-    history.replaceState(null, '', '/');
+    history.replaceState(null, '', '/ideogram');
     return;
   }
   $('start').disabled = true;
@@ -1154,7 +1154,7 @@ async function init() {
   if (scope && Object.hasOwn(data.images, scope)) {
     $('batchFolder').value = scope;
     $('matchCount').value = '5';
-    history.replaceState(null, '', '/' + location.hash);
+    history.replaceState(null, '', '/ideogram' + location.hash);
   }
   const saved = localStorage.getItem('pair-select-current');
   const params = new URLSearchParams(location.search);
@@ -1165,7 +1165,7 @@ async function init() {
     data.pairs.find((p) => p.target.endsWith('/13855145.jpg'))?.target,
     all[0],
   ].find((p) => all.includes(p));
-  if (requested) history.replaceState(null, '', '/' + location.hash);
+  if (requested) history.replaceState(null, '', '/ideogram' + location.hash);
   display(start);
   show();
   const maskSide = params.get('mask');

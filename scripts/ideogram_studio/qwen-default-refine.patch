@@ -1,0 +1,196 @@
+--- a/local_ui.py
++++ b/local_ui.py
+@@ -828,7 +828,7 @@
+         with gr.Row(elem_id="studio-header", equal_height=True):
+             gr.Markdown("# Image Studio", elem_id="studio-title")
+             model = gr.Radio(
+-                choices=MODELS, value=h3.IDEOGRAM, label="Model",
++                choices=MODELS, value=qwen_image.MODEL, label="Model",
+                 elem_id="studio-model", container=False, scale=2,
+             )
+         # Buttons do not render Gradio status trackers. Keep one tracker per
+@@ -839,7 +839,7 @@
+             image_status = gr.Markdown("Image generation")
+             chat_status = gr.Markdown("Chat reply")
+             discussion_status = gr.Markdown("Refine chat")
+-        saved = gr.State({})
++        saved = gr.State({"active": qwen_image.MODEL})
+         with gr.Tabs() as tabs:
+             with gr.Tab("Image", id="image"):
+                 with gr.Row():
+@@ -866,13 +866,16 @@
+                         )
+                         gr.Markdown("Drag to reorder · Click to zoom · Type **@** to reference.")
+                         with gr.Row():
+-                            magic_prompt = gr.Checkbox(label="Magic Prompt", value=True)
++                            magic_prompt = gr.Checkbox(
++                                label="Muse · PE-I2I", value=False,
++                                info="Rewrite before generating. Needs 1–4 images. Off uses your prompt directly.",
++                            )
+                             transparent = gr.Checkbox(
+-                                label="Transparent PNG", value=False,
++                                label="Transparent PNG", value=False, visible=False,
+                                 info="Generate alpha directly with VNCCS RGBA (experimental).",
+                             )
+-                        preview_edit = gr.Button("Preview Muse rewrite", visible=False)
+-                        with gr.Accordion("Training caption · Muse", visible=False, open=False) as training_panel:
++                        preview_edit = gr.Button("Preview Muse rewrite")
++                        with gr.Accordion("Training caption · Muse", open=False) as training_panel:
+                             gr.Markdown("Use 1–3 references above and a separate target. Only Muse sees "
+                                         "the target. This uses a fixed caption request, ignoring the prompt box.")
+                             training_target = gr.Image(label="Training target", type="filepath",
+@@ -882,9 +885,9 @@
+                             choices=list(ENCODERS),
+                             value="Heretic" if "Heretic" in ENCODERS else "Original",
+                             label="Qwen3-VL encoder · NF4",
+-                            visible=len(ENCODERS) > 1,
++                            visible=False,
+                         )
+-                        with gr.Accordion("Image LoRAs · AI Toolkit", open=False) as lora_panel:
++                        with gr.Accordion("Image LoRAs · AI Toolkit", visible=False, open=False) as lora_panel:
+                             gr.Markdown("Choose Ideogram 4.6 checkpoints from training jobs or models/loras. "
+                                         "Set strength to 0 to bypass a LoRA.")
+                             choices = image_loras.catalog()
+@@ -905,24 +908,23 @@
+                                                 info="Match @1 when attached. Text-only images use the size below.")
+                         matched_size = gr.Markdown(visible=False)
+                         with gr.Row():
+-                            width = gr.Number(label="Output width", value=1024, step=16, precision=0, minimum=256, maximum=8192)
+-                            height = gr.Number(label="Output height", value=1024, step=16, precision=0, minimum=256, maximum=8192)
++                            width = gr.Number(label="Output width", value=1024, step=32, precision=0, minimum=256, maximum=8192)
++                            height = gr.Number(label="Output height", value=1024, step=32, precision=0, minimum=256, maximum=8192)
+                             seed = gr.Number(
+                                 label="Seed", value=0, minimum=0, maximum=2**32 - 1, precision=0
+                             )
+-                        size_info = gr.Markdown(IDEOGRAM_SIZE)
++                        size_info = gr.Markdown(QWEN_SIZE)
+                         generate = gr.Button("Generate", variant="primary")
+                     with gr.Column(min_width=320, scale=2):
+                         result = gr.Image(label="Result", type="filepath", format="png", image_mode=None, interactive=False, height=520)
+                         begin = gr.Button("Refine this image", elem_id="start-refine")
+-                        with gr.Accordion("Expanded caption", open=False) as caption_panel:
++                        with gr.Accordion("Muse output", open=True) as caption_panel:
+                             expanded = gr.Code(
+-                                language="json", label="Magic Prompt caption", interactive=False
++                                language="json", label="Muse · PE-I2I JSON", wrap_lines=True, interactive=False
+                             )
+-                            use_muse = gr.Button("Use as direct prompt", visible=False)
++                            use_muse = gr.Button("Use as direct prompt")
+                             muse_note = gr.Markdown("Use the rewrite to replace your prompt and turn off Muse. "
+-                                                    "Your output size settings take priority over suggested ratios.",
+-                                                    visible=False)
++                                                    "Your output size settings take priority over suggested ratios.")
+
+                 # Existing clients and already-open tabs use a single image at API index 0.
+                 gr.on(
+@@ -962,7 +964,7 @@
+                 history = gr.State([])
+                 with gr.Row(equal_height=True):
+                     chat_lora = gr.Checkbox(label="Chat LoRA", value=False)
+-                    chat_magic = gr.Checkbox(label="Magic Prompt (JSON)", value=False)
++                    chat_magic = gr.Checkbox(label="Magic Prompt (JSON)", value=False, visible=False)
+                     transfer = gr.Button("Send to Image", interactive=False)
+                 previous_images = gr.Gallery(
+                     elem_id="chat-references",
+--- a/refine_ui.py
++++ b/refine_ui.py
+@@ -22,15 +22,36 @@
+ )
+
+ # The server owns all paths and data. A browser profile keeps only the board key.
+-WORKSPACE_JS = """() => {
++# A tab can outlive the server-side gr.State. Send its key on every baseline
++# request as well as initial load. Never share a fixed fallback between users.
++WORKSPACE_JS = """(...inputs) => {
+     const key = 'image-studio.refine.v1';
+-    let id = localStorage.getItem(key);
++    let id = window.__refineKey;
+     if (!id) {
+-        id = crypto.randomUUID().replaceAll('-', '');
+-        localStorage.setItem(key, id);
++        for (const store of ['localStorage', 'sessionStorage']) {
++            try {
++                const storage = window[store];
++                const saved = storage.getItem(key);
++                id = /^[0-9a-f]{32}$/.test(saved) ? saved : crypto.randomUUID().replaceAll('-', '');
++                if (id !== saved) storage.setItem(key, id);
++                break;
++            } catch { id = null; }
++        }
++        window.__refineKey = id ||= crypto.randomUUID().replaceAll('-', '');
+     }
+-    return [id];
++    inputs[inputs.length - 1] = id;
++    return inputs;
+ }"""
++
++
++def recover_board(history, state, key):
++    if state.workspace:
++        return state
++    if not key:
++        from uuid import uuid4
++        gr.Warning("Using a temporary Refine workspace. Download edits before refreshing.")
++        key = uuid4().hex
++    return history.load(key)
+
+
+ def visible_turns(turns):
+@@ -168,7 +189,7 @@
+                                      interactive=False, min_width=94)
+                 status = gr.Markdown(hint, elem_id="refine-progress", container=True, min_height=64)
+                 with gr.Accordion("Edit settings", open=False):
+-                    muse_edit = gr.Checkbox(label="Muse · PE-I2I", visible=False, value=False,
++                    muse_edit = gr.Checkbox(label="Muse · PE-I2I", visible=True, value=False,
+                                             info="Rewrite with the pinned image and up to 3 extra references.")
+                     auto = gr.Checkbox(label="Auto resolution", value=True, elem_id="refine-auto",
+                                        info="Match the pinned image. Box edits always keep its size.")
+@@ -243,7 +264,8 @@
+             return (state, *[gr.skip() for _ in outputs[1:]], gr.skip(), gr.skip())
+         return (*view(state), state.versions[-1].seed, gr.Tabs(selected="refine"))
+
+-    def start(state, path, initial_seed):
++    def start(state, path, initial_seed, key=""):
++        state = recover_board(history, state, key)
+         version = source_version(path, cache)
+         saved = history.save(state.append(replace(version, seed=initial_seed or 0)))
+         return (*view(saved, reset=True), initial_seed or 0, gr.Tabs(selected="refine"))
+@@ -282,11 +304,11 @@
+         return saved, [], None, show_strip(saved)
+
+     def bind_events(ui):
+-        begin.click(start, [board, result, seed], [*outputs, edit_seed, tabs], **options).success(
++        begin.click(start, [board, result, seed, workspace], [*outputs, edit_seed, tabs], js=WORKSPACE_JS, **options).success(
+             None, js="() => document.getElementById('studio-header')?.scrollIntoView()", queue=False,
+             api_visibility="private",
+         )
+-        upload.upload(start, [board, upload, seed], [*outputs, edit_seed, tabs], **options)
++        upload.upload(start, [board, upload, seed, workspace], [*outputs, edit_seed, tabs], js=WORKSPACE_JS, **options)
+         versions.select(choose, board, outputs, **options)
+         pin.click(lambda s: view(history.save(replace(s, pin=s.selected)), reset=True), board, outputs, **options)
+         compare.click(toggle, [board, compare], [preview, slider, compare], **options)
+--- a/test_qwen_backend.py
++++ b/test_qwen_backend.py
+@@ -182,3 +182,22 @@
+                                 Mock(), muse_edit=enabled)
+                 self.assertEqual(runner.generate.call_args.kwargs["muse_edit"], expected)
+                 self.assertEqual(result.versions[-1].caption, doc)
++
++class WorkspaceDefaults(unittest.TestCase):
++    def test_qwen_defaults_and_workspace_recovery(self):
++        from refine_ui import Board, WORKSPACE_JS, recover_board
++        with patch.object(gr.Blocks, "launch", autospec=True) as launch:
++            local_ui.main()
++        config = launch.call_args.args[0].get_config_file()
++        props = [c["props"] for c in config["components"]]
++        model, = [p for p in props if p.get("elem_id") == "studio-model"]
++        self.assertEqual(model["value"], qwen.MODEL)
++        controls = [p for p in props if p.get("label") == "Muse · PE-I2I"]
++        self.assertEqual(len(controls), 2)
++        self.assertTrue(all(p["visible"] and not p["value"] for p in controls))
++        self.assertEqual(sum(d.get("js") == WORKSPACE_JS for d in config["dependencies"]), 3)
++        history = Mock()
++        self.assertIs(recover_board(history, Board(), "a"*32), history.load.return_value)
++        history.load.assert_called_once_with("a"*32)
++        active = Board(workspace="b"*32)
++        self.assertIs(recover_board(history, active, "c"*32), active)

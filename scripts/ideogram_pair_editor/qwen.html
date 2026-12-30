@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Pair Studio · Qwen 2.1</title>
+    <link rel="stylesheet" href="/qwen.css" />
+    <script defer src="/qwen.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/"><img src="/favicon.ico" alt="" width="30" />Pair Studio</a>
+      <nav>
+        <a href="/" aria-current="page">Qwen 2.1</a><a href="/descriptions">Descriptions</a
+        ><a href="/ideogram">Ideogram</a>
+      </nav>
+      <span class="spacer"></span><button id="batch">Draft missing</button
+      ><button id="export">Export approved</button>
+    </header>
+    <main>
+      <section class="bar">
+        <strong>Char 5</strong>
+        <div class="switch">
+          <button id="prev" aria-label="Previous pair">‹</button
+          ><select id="pairs" aria-label="Select pair"></select
+          ><button id="next" aria-label="Next pair">›</button>
+        </div>
+        <button id="new">+ New pair</button>
+        <span class="spacer"></span><span id="counts"></span>
+      </section>
+      <div id="message" role="status">Reading the photo library…</div>
+      <div id="workspace" hidden>
+        <section class="panel setup">
+          <div class="line">
+            <h2>References</h2>
+            <span class="spacer"></span><button class="plain" id="change">Change photos</button>
+          </div>
+          <div id="refs"></div>
+          <div class="line">
+            <h2><label for="caption">Training caption</label></h2>
+            <span class="spacer"></span><span id="badge"></span>
+          </div>
+          <textarea
+            id="caption"
+            spellcheck="true"
+            maxlength="12000"
+            placeholder="Ask Muse to describe how to recreate the target from the numbered references, or type an edit instruction."
+          ></textarea>
+          <div class="line">
+            <button id="draft">✦ Muse PE-I2I</button><span class="spacer"></span
+            ><button id="save">Save</button><button id="approve">Approve</button>
+          </div>
+          <div class="render">
+            <div class="line">
+              <strong>Qwen Image 2.1</strong><span class="spacer"></span><small>Uncensored · FP8</small>
+            </div>
+            <div class="line">
+              <label for="seed">Seed</label
+              ><input id="seed" type="number" min="0" max="2147483647" value="0" required /><button
+                id="random"
+                aria-label="Random seed"
+                title="Random seed"
+              >
+                ⚄</button
+              ><select id="mp" aria-label="Output resolution">
+                <option value="1">1 MP</option>
+                <option value="2">2 MP</option>
+              </select>
+            </div>
+            <button class="primary" id="run">Run comparison</button>
+          </div>
+        </section>
+        <section class="panel results">
+          <div class="line">
+            <h2>Compare</h2>
+            <span class="spacer"></span>
+            <div class="switch"><button id="full">Full photo</button><button id="face">Face</button></div>
+            <button id="slide" aria-pressed="false">Slide</button>
+            <button id="both">2 vs 3 refs</button>
+          </div>
+          <div id="pictures"></div>
+          <div class="line history">
+            <label for="runs">History</label
+            ><select id="runs"></select
+            ><button id="details">Run details</button>
+          </div>
+          <small id="explain"
+            >Qwen receives the references and saved caption. The target sets the aspect ratio and is used for
+            comparison.</small
+          >
+        </section>
+      </div>
+    </main>
+    <footer id="busy" role="status" hidden>
+      <i></i><span id="phase"></span><span class="spacer"></span><span id="elapsed"></span
+      ><button id="pause">Pause after this pair</button>
+    </footer>
+    <dialog id="picker">
+      <div class="line">
+        <h2>Choose photos · Char 5</h2>
+        <span class="spacer"></span><button data-close>Cancel</button
+        ><button class="primary" id="create">Open pair</button>
+      </div>
+      <div id="slots"></div>
+      <div class="line">
+        <label><input type="checkbox" id="portrait" /> Head and shoulders on reference 1</label
+        ><span class="spacer"></span><button id="toggle3"></button>
+      </div>
+      <p id="pickHelp"></p>
+      <div id="grid"></div>
+    </dialog>
+    <dialog id="zoom">
+      <button data-close aria-label="Close preview">×</button><img id="large" alt="Full resolution preview" />
+    </dialog>
+    <dialog id="info">
+      <div class="line">
+        <h2 id="title"></h2>
+        <span class="spacer"></span><button data-close>Close</button>
+      </div>
+      <p id="text"></p>
+    </dialog>
+  </body>
+</html>

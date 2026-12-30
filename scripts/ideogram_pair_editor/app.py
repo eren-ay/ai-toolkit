@@ -22,6 +22,7 @@ import analysis_cache
 import cleanup
 import descriptions
 import muse_server
+import qwen_pairs
 import selection as sel
 import subject
 from batch import Queue
@@ -226,7 +227,15 @@ def image(folder: str, name: str):
     return FileResponse(file(folder + "/" + name))
 
 
+qwen_pairs.install(app, WORK, SOURCE, inventory)
+
+
 @app.get("/")
+def workspace(image: str | None = None):
+    return FileResponse(HERE / ("select.html" if image else "qwen.html"))
+
+
+@app.get("/ideogram")
 def select_images():
     return FileResponse(HERE / "select.html")
 

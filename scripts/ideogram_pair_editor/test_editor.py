@@ -67,7 +67,9 @@ class ReviewTests(unittest.TestCase):
         )
 
     def test_generation_step(self):
-        for route in ("/", "/descriptions", "/editor", "/generation"):
+        self.assertIn("Qwen 2.1", self.client.get("/").text)
+        self.assertIn("select.js", self.client.get("/?image=sample").text)
+        for route in ("/ideogram", "/descriptions", "/editor", "/generation"):
             with self.subTest(route=route):
                 response = self.client.get(route)
                 self.assertEqual(response.status_code, 200)
