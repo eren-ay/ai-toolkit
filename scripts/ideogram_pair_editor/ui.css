@@ -937,3 +937,24 @@ dialog::backdrop {
 .addMask:hover {
   text-decoration: underline;
 }
+
+/* Keep the active reference, target and unsaved field edits behind the test panel. */
+#testPanel {
+  width: min(1380px, 99vw);
+  height: 97dvh;
+  max-width: 99vw;
+  max-height: 97dvh;
+  padding: 0;
+  margin: auto;
+  background: #101419;
+  color: #eef4fa;
+  border: 1px solid #435361;
+  border-radius: 12px;
+}
+#testPanel[open] { display: flex; flex-direction: column; }
+#testPanel::backdrop { background: #030709ce; }
+#testPanel .testBar { display: flex; align-items: center; gap: 6px; padding: 9px; flex-wrap: wrap; }
+#testPanel iframe { flex: 1; width: 100%; min-height: 0; border: none; }
+#testContext { flex: 1; white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+#testOpen, #testRef, #testGoal, #testPair { color: #81e5cf; }
+#testNotice:not(:empty) { padding: 4px 12px; color: #ffc780; font-size: 13px; }

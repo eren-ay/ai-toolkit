@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Char 5 · Test studio</title>
+    <link rel="stylesheet" href="/ui.css" />
+    <script defer src="/picker.js"></script>
+    <script defer src="/ui.js"></script>
+  </head>
+  <body>
+    <header>
+      <div>
+        <small>IDEOGRAM 4.6 NF4 &nbsp; / &nbsp; LOCAL</small>
+        <h1>Char 5 test studio</h1>
+      </div>
+      <a
+        href="http://127.0.0.1:8677/refine.html?model=v1_100&scene=garden&refs=3&mode=all&zoom=face"
+        target="_blank"
+        rel="noreferrer"
+        >Compare saved tests ↗</a
+      >
+    </header>
+    <main>
+      <section id="inputs">
+        <div class="row">
+          <label
+            >LoRA<select id="model">
+              <option value="v1_100">V1 · 100</option>
+              <option value="v4_160">V4 · 160</option>
+              <option value="v5_160">V5 · 160</option>
+            </select></label
+          ><label>Seed<input id="seed" type="number" min="0" max="4294967295" value="6201" /></label
+          ><button id="random" title="Random seed">Shuffle</button>
+        </div>
+        <div class="row">
+          <label for="set">Reference photos</label
+          ><button class="accent" id="edit" disabled>Choose / upload</button>
+        </div>
+        <select aria-label="Reference presets" id="set">
+          <option value="custom" disabled>Custom selection</option>
+          <option value="garden_r3">005 + 008 + 026 · Greenhouse</option>
+          <option value="garden_r2">005 + 008 · Greenhouse</option>
+          <option value="crossing_full_r3">004 + 023 + 026 · Crossing</option>
+          <option value="crossing_full_r2">004 + 023 · Crossing</option>
+        </select>
+        <div id="refs"></div>
+        <div class="row">
+          <label for="prompt">Scene prompt</label><button id="reset">Load example</button>
+        </div>
+        <textarea
+          id="prompt"
+          maxlength="1800"
+          rows="5"
+          placeholder="Describe clothing, pose, lighting and location."
+        ></textarea>
+        <div class="row methods">
+          <label
+            >Prompt mode<select id="method">
+              <option value="direct">Direct</option>
+              <option value="muse">Muse</option>
+              <option value="magic">Magic Prompt</option>
+              <option value="combined">Muse + Magic Prompt</option>
+            </select></label
+          >
+          <button id="draft" class="accent" disabled>Build JSON</button>
+        </div>
+        <p id="hint"></p>
+        <details id="editor">
+          <summary>Editable JSON <span id="state"></span></summary>
+          <textarea aria-label="Instruction JSON" id="caption" rows="15" spellcheck="false"></textarea>
+          <div class="row">
+            <button id="validate">Validate &amp; format</button><button id="undo">Reset edits</button>
+          </div>
+        </details>
+        <p id="problem" role="alert" hidden></p>
+        <label class="consent"
+          ><input type="checkbox" id="pause" />
+          <span
+            >Allow Magic Prompt and generation to pause idle Muse and restore it after each step.</span
+          ></label
+        >
+        <button id="go" disabled>Generate &amp; refine</button>
+        <p class="note">960 × 1344 · 12 steps · 640 px face pass</p>
+        <p id="status" role="status">Loading…</p>
+      </section>
+      <section class="output">
+        <div class="row heading">
+          <strong>Results</strong><button id="compare" class="accent">Compare 4 modes</button>
+        </div>
+        <div class="row">
+          <label>Saved results<select id="runs"></select></label><button id="reuse">Use settings</button>
+        </div>
+        <div class="row" id="modes">
+          <button id="full" aria-pressed="true">Full photo</button
+          ><button id="face" aria-pressed="false">Face</button
+          ><button id="before" aria-pressed="false">Before</button
+          ><button id="after" aria-pressed="true">Refined</button>
+        </div>
+        <a id="open" target="_blank" rel="noopener"><img id="photo" alt="Generated result" /></a>
+        <p id="details"></p>
+        <div class="row">
+          <a id="download" download>Save full PNG ↓</a><button id="load">View prompt</button>
+        </div>
+        <p id="used" hidden></p>
+      </section>
+    </main>
+    <dialog id="comparison" aria-label="V1 prompt comparison">
+      <div class="row heading">
+        <h2>V1 · Prompt comparison</h2>
+        <button id="closeCompare">Close</button>
+      </div>
+      <div class="row" id="compareControls">
+        <select id="scene" aria-label="Test scene">
+          <option value="seaside">Seaside</option>
+          <option value="crossing">Crossing</option>
+          <option value="garden">Greenhouse</option>
+        </select>
+        <button id="compareFace" aria-pressed="false">Faces</button
+        ><button id="compareStage" aria-pressed="true">Refined</button>
+      </div>
+      <p id="match"></p>
+      <div id="grid"></div>
+      <p id="brief"></p>
+      <p class="note">
+        SFace and AdaFace show average similarity to eight other Char 5 photos. Higher values indicate closer
+        matches. AdaFace also guides refinement. Check the poses and faces visually.
+      </p>
+    </dialog>
+    <dialog id="picker" aria-labelledby="pickerTitle">
+      <div class="row heading">
+        <h2 id="pickerTitle">Choose references</h2>
+        <button id="cancel">Cancel</button><button id="apply" class="accent">Use photos</button>
+      </div>
+      <p id="tip">Pick a slot, then a photo. Put the main face first. Use 1–3 photos of the same person.</p>
+      <div id="slots"></div>
+      <div class="row actions">
+        <button id="upload">Upload photos</button
+        ><input type="file" id="files" accept="image/png,image/jpeg,image/webp" multiple hidden /><button
+          id="clear"
+        >
+          Clear all</button
+        ><span id="choice"></span>
+      </div>
+      <p id="feedback" role="status"></p>
+      <div id="library" aria-label="Reference library"></div>
+      <p class="note">
+        Drop JPEG, PNG or WebP files here, up to 20 MB each. Multiple uploads start a new set. Files stay on
+        this PC even after clearing or canceling.
+      </p>
+    </dialog>
+  </body>
+</html>

@@ -82,6 +82,8 @@ async def local_only(request: Request, call_next):
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'"
     )
+    if request.url.path in ("/editor", "/descriptions"):
+        response.headers["Content-Security-Policy"] += "; frame-src http://127.0.0.1:8678"
     response.headers["Cache-Control"] = (
         "private, max-age=600"
         if (
@@ -178,6 +180,11 @@ def erase(item: cleanup.Mask):
 @app.get("/editor")
 def index():
     return FileResponse(HERE / "index.html")
+
+
+@app.get("/test_panel.js")
+def test_panel_script():
+    return FileResponse(HERE / "test_panel.js")
 
 
 @app.get("/ui.js")
