@@ -13,11 +13,10 @@ from PIL import Image
 from snapshot import DEFAULT, C, read_choices
 
 # isort: split
-from pairs import check_view
-from describe import names
-
 import app
 import muse
+from describe import names
+from pairs import check_view
 
 BASE = DEFAULT / "expand432"
 
@@ -166,7 +165,7 @@ def complete_group(group, views):
     # A request must contain the target and no more than three references.
     # Retain the complete group digest so archived experiments stay immutable.
     result = {}
-    size = muse.MAX_IMAGES - 1
+    size = min(3, muse.MAX_IMAGES - 1)
     for start in range(2, len(group), size):
         subset = group[start : start + size]
         content, fields = make_request(group, views, subset)

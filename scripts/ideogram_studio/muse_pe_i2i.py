@@ -12,6 +12,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 
 from fastapi import HTTPException
 from PIL import Image
+
 from scripts.ideogram_pair_editor import muse_server as server
 
 DEFAULT_PROMPT = (
@@ -19,6 +20,13 @@ DEFAULT_PROMPT = (
     / "vllm/qwen-image-2.1/upstream/prompt_rewrite/prompts/system_prompt_edit.txt"
 )
 TAG = re.compile(r"<image(\d+)>", re.IGNORECASE)
+# The extra Muse slot is reserved for the private caption target.
+TARGET_ORDINALS = (
+    "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth",
+    "tenth", "eleventh", "twelfth", "thirteenth", "fourteenth", "fifteenth",
+    "sixteenth", "seventeenth",
+)
+MAX_REFS = server.MAX_IMAGES - 1
 SLOT = re.compile(r"(?<![\w@])(?:@(?:image[ \t]*)?|(?:image|picture)[ \t]+)(\d+)(?!\w)", re.IGNORECASE)
 TARGET = re.compile(
     r"\b(?:target|ground[ -]truth|last|final|private|hidden)\s+"
@@ -33,9 +41,8 @@ def validate_tags(text, count):
 
 
 def instruction_for(count, prompt, training):
-    limit = server.MAX_IMAGES - int(training)
-    if not 1 <= count <= limit:
-        raise ValueError(f"Muse needs 1–{limit} references for this task. Direct Qwen supports up to 16.")
+    if not 1 <= count <= MAX_REFS:
+        raise ValueError(f"Muse needs 1–{MAX_REFS} references for this task.")
     if not training:
         if not prompt.strip():
             raise ValueError("Describe the edit first.")
@@ -45,7 +52,7 @@ def instruction_for(count, prompt, training):
 
     refs = [f"<image{i + 1}>" for i in range(count)]
     labels = " and ".join([", ".join(refs[:-1]), refs[-1]]) if count > 1 else refs[0]
-    ordinal = ("second", "third", "fourth")[count - 1]
+    ordinal = TARGET_ORDINALS[count - 1]
     return (
         f"Write the edit instruction that would let someone recreate the {ordinal} photograph "
         f"given only {labels} as references for the same person. Describe the required scene, "
@@ -55,10 +62,9 @@ def instruction_for(count, prompt, training):
     )
 
 
-def image_part(image):
-    # Match the official PE-I2I processor's per-photo budget.
+def image_part(image, pixel_budget):
     w, h = image.size
-    scale = math.sqrt(1024**2 / (w * h))
+    scale = math.sqrt(pixel_budget / (w * h))
     if scale < 1:
         image = image.resize((max(1, int(w * scale)), max(1, int(h * scale))), Image.Resampling.LANCZOS)
     data = io.BytesIO()
@@ -70,8 +76,12 @@ def image_part(image):
 def validate_caption(text, count, training):
     validate_tags(text, count)
     if training:
-        ordinal = ("second", "third", "fourth")[count - 1]
-        mention = re.search(rf"\b{ordinal} (?:image|photo(?:graph)?|picture|reference)\b", text, re.IGNORECASE)
+        ordinal = TARGET_ORDINALS[count - 1]
+        mention = re.search(
+            rf"\b(?:{ordinal}|{count + 1}(?:nd|rd|th))\s+(?:image|photo(?:graph)?|picture|reference)\b"
+            rf"|\b(?:image|photo(?:graph)?|picture|reference)\s*#?\s*{count + 1}\b",
+            text, re.IGNORECASE,
+        )
         if (TARGET.search(text) or mention or "reference target" in text.lower()
                 or any(int(n) > count for n in SLOT.findall(text))):
             raise ValueError("Muse mentioned the private target. Retry before using this caption.")
@@ -113,9 +123,12 @@ def payload_for(prompt, images, seed, *, target=None, emphasis=""):
         raise ValueError("Qwen's PE-I2I system prompt is empty.")
     if emphasis:
         instruction += " " + emphasis
-    content = [image_part(image) for image in images]
-    if target is not None:
-        content.append(image_part(target))
+    # Muse uses about one token per 28×28 pixels. Keep the 1 MP per-image
+    # ceiling and share 12 MP across large sets to leave room for the system
+    # prompt, user instruction and 8K completion within the 32K context.
+    views = [*images, target] if target is not None else images
+    budget = min(1024**2, 12 * 1024**2 // len(views))
+    content = [image_part(image, budget) for image in views]
     content.append({"type": "text", "text": instruction})
     return {
         "model": server.MODEL,

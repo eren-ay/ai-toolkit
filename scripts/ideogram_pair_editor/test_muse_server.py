@@ -103,6 +103,15 @@ class VllmTests(unittest.TestCase):
             self.assertGreater(budgets[1], budgets[0])
 
     def test_no_silent_image_drop(self):
+        images = [{"type": "image_url"}] * 17
+        with patch(
+            "urllib.request.urlopen", return_value=reply('{"edit_request":"Wave."}')
+        ) as send:
+            muse.complete(images, muse.OBSERVATIONS, "check", 400)
+            self.assertEqual(
+                json.loads(send.call_args.args[0].data)["messages"][1]["content"],
+                images,
+            )
         with patch("urllib.request.urlopen") as send, self.assertRaises(ValueError):
-            muse.complete([{"type": "image_url"}] * 5, muse.OBSERVATIONS, "check", 400)
+            muse.complete(images + images[:1], muse.OBSERVATIONS, "check", 400)
         send.assert_not_called()

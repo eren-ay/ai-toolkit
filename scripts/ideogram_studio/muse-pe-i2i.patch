@@ -41,7 +41,7 @@
 
  QWEN_SIZE = (
 -    "Direct prompt · Up to 16 references · @1 sets the canvas in Auto mode.\n\n"
-+    "Direct · Up to 16 references. Muse · 1–4 references · @1 sets the canvas in Auto mode.\n\n"
++    "Direct · Up to 16 references. Muse · 1–16 references · @1 sets the canvas in Auto mode.\n\n"
      "Auto works at up to 2 MP and restores @1’s size. Manual sizes use multiples of 32, up to 4 MP."
  )
  MODELS = [h3.IDEOGRAM, h3.H3, qwen_image.MODEL]
@@ -62,7 +62,7 @@
 -                  visible=not direct, info="Uses the 27B model before generation." if use_h3 else None),
 +        gr.update(label="Muse · PE-I2I" if qwen else "Enhance prompt" if use_h3 else "Magic Prompt",
 +                  value=enabled, visible=True,
-+                  info="Rewrite before generating. Needs 1–4 images. Off uses your prompt directly."
++                  info="Rewrite before generating. Needs 1–16 images. Off uses your prompt directly."
 +                  if qwen else "Uses the 27B model before generation." if use_h3 else None),
          gr.update(visible=ideogram, value=False),
          gr.update(visible=ideogram and len(ENCODERS) > 1),
@@ -156,7 +156,7 @@
                              )
 +                        preview_edit = gr.Button("Preview Muse rewrite", visible=False)
 +                        with gr.Accordion("Training caption · Muse", visible=False, open=False) as training_panel:
-+                            gr.Markdown("Use 1–3 references above and a separate target. Only Muse sees "
++                            gr.Markdown("Use 1–16 references above and a separate target. Only Muse sees "
 +                                        "the target. This uses a fixed caption request, ignoring the prompt box.")
 +                            training_target = gr.Image(label="Training target", type="filepath",
 +                                                       sources=["upload", "clipboard"], height=190)
@@ -245,7 +245,7 @@
                  status = gr.Markdown(hint, elem_id="refine-progress", container=True, min_height=64)
                  with gr.Accordion("Edit settings", open=False):
 +                    muse_edit = gr.Checkbox(label="Muse · PE-I2I", visible=False, value=False,
-+                                            info="Rewrite with the pinned image and up to 3 extra references.")
++                                            info="Rewrite with the pinned image and up to 15 extra references.")
                      auto = gr.Checkbox(label="Auto resolution", value=True, elem_id="refine-auto",
                                         info="Match the pinned image. Box edits always keep its size.")
                      with gr.Row(visible=False) as manual:
@@ -378,9 +378,9 @@
 
 -- **Image** and **Refine** accept direct instructions with up to 16 ordered references. Use @1 for the base image. The app resolves the numbered tags and skips prompt enhancement. The separate Chat tab uses the Heretic Qwen3-VL assistant.
 +- **Image** and **Refine** accept direct instructions with up to 16 ordered references. Use @1 for the base image. The app resolves the numbered tags. Prompt enhancement starts off. The separate Chat tab uses the Heretic Qwen3-VL assistant.
-+- Check **Muse · PE-I2I** before **Generate** to rewrite a short edit using 1–4 references. In **Refine**, enable it separately under **Edit settings**. The pinned image counts toward the limit. Your chosen resolution wins over the suggested aspect ratio.
++- Check **Muse · PE-I2I** before **Generate** to rewrite a short edit using 1–16 references. In **Refine**, enable it separately under **Edit settings**. The pinned image counts toward the limit. Your chosen resolution wins over the suggested aspect ratio.
 +- **Preview Muse rewrite** displays the JSON without generating. **Use as direct prompt** copies the instruction to the editable prompt box and turns off rewriting. Muse stays loaded until generation needs the GPU.
-+- For a training example, add 1–3 identity references, open **Training caption · Muse**, upload the target separately, and click **Draft training caption**. Review the instruction and use it as a direct prompt to test the reconstruction. The target is excluded from generation. This action does not save a dataset or train a model.
++- For a training example, add 1–16 identity references, open **Training caption · Muse**, upload the target separately, and click **Draft training caption**. Review the instruction and use it as a direct prompt to test the reconstruction. The target is excluded from generation. This action does not save a dataset or train a model.
  - **Auto resolution** uses a working grid up to 2 MP and restores the first image's original size. Manual dimensions use multiples of 32 up to 4 MP. A substantially different aspect ratio pads the first reference. Additional references share a 4 MP budget with up to 1 MP per picture. Larger inputs can still exhaust VRAM.
  - The shared ComfyUI server manages GPU memory for Qwen and MiniMax. It loads the UC FP8 transformer, INT8 Qwen3-VL 8B encoder and BF16 VAE. Sampling uses Euler, 40 steps, simple schedule and CFG 1. The service writes results with workflow metadata to [outputs/Qwen21](../h3-image/outputs/Qwen21/).
  - Select a model first, then click **Generate** to load it. The shared queue releases idle Ideogram or Muse as needed. Switching back to Ideogram or requesting Muse releases the shared worker’s models. Checking the queue protects running jobs.

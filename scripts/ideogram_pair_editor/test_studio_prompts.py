@@ -60,8 +60,9 @@ class TestStudioPrompts(unittest.TestCase):
         ):
             self.assertEqual(prompts.draft("muse", case, "Change the jacket."), doc)
             parts = complete.call_args.args[0]
-            self.assertEqual(len(parts[:-1]), 4)
-            self.assertEqual(parts[0], prompts.muse.photo(case["refs"][0]))
+            self.assertEqual(
+                parts[:-1], [prompts.muse.photo(path) for path in case["refs"]]
+            )
             self.assertIn("Image 1 is the source", parts[-1]["text"])
             self.assertIn("image 8", parts[-1]["text"])
             self.assertIn("Change the jacket.", parts[-1]["text"])

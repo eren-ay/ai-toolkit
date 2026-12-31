@@ -140,16 +140,22 @@ From the toolkit root, with Image Studio idle, run the following once.
 
 Refresh port 7860 and select **Qwen Image 2.1**.
 
-- **Muse · PE-I2I** rewrites before generation with 1–4 ordered references.
-  Refine has its own switch under **Edit settings**. Direct prompts remain
-  the default and support up to 16 images.
+- **Muse · PE-I2I** rewrites before generation with 1–16 ordered references.
+  Refine has its own switch under **Edit settings**. The pinned image counts
+  as `@1`, leaving room for 15 more. Direct prompts remain the default.
 - **Preview Muse rewrite** returns JSON without an image. **Use as direct
   prompt** copies the instruction for editing and disables the second rewrite.
   Auto and manual size controls override the suggested ratio.
-- **Training caption · Muse** takes 1–3 identity references from the gallery
+- **Training caption · Muse** takes 1–16 identity references from the gallery
   and a separate target. Only the captioner receives that target. Review the
   caption for invented details or mentions of the hidden target before using
   it. This leaves existing datasets unchanged.
+
+Muse receives separate previews of up to 1 MP each, sharing 12 MP per request
+to leave room for text in the 32K context. Qwen uses its own image sizing.
+On an existing installation, restart Image Studio after updating the helper.
+If Muse was already running, stop it once when idle so the next request
+uses the new image limit in Pair Studio's `start-muse.sh`.
 
 The Gradio endpoints `/muse_pe_i2i` (prompt, gallery, seed) and
 `/muse_training_caption` (gallery, target, seed) return PE-I2I JSON as text.

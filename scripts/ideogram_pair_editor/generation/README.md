@@ -23,7 +23,7 @@ In **Descriptions**, open **Test**. **Use reference** imports the exact selected
 Select a manual mode, choose **Build JSON**, edit any field, use **Validate & format** and then run the JSON. The server checks the five instruction fields again before rendering. Rebuild the caption after changing the prompt, mode, seed or references. Switching only the model preserves edited JSON. **Use settings** reloads the saved caption and inputs.
 
 - Direct keeps the preset instruction or uses a custom brief with identity and photographic style constraints. Unused change lists are empty.
-- Muse sees every ordered reference and the brief. For new scenes it can also read matching face notes. Above four images, Muse sees the first image separately and the remaining photos in numbered preview grids. Ideogram always receives each input separately. Eight inputs is a Pair Studio limit.
+- Muse and Ideogram each receive up to eight ordered images as separate inputs. Muse also sees the brief and can read matching face notes for new scenes.
 - Magic Prompt uses Image Studio's local multi-image chat endpoint with resized previews and the selected seed.
 - Muse + Magic Prompt checks the expansion against the original photos and brief. GPU 0 switches models on demand. A Magic Prompt draft leaves Image Studio ready for another request. A Muse draft leaves Muse running. Rendering releases idle models as needed and does not restart Muse when it finishes.
 

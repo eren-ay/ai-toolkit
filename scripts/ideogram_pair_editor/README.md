@@ -308,8 +308,10 @@ Glimmer 1.5 30B NVFP4 and DFlash-2 via vLLM at `http://127.0.0.1:8000/v1`
 as `muse`. The launcher calls `/ssd1/projects/vllm/serve_muse15_nightly.sh`
 with a 4 GiB KV cache, up to 4,096 tokens per scheduler batch and up to 16
 concurrent sequences. The 32,768-token limit includes input and output for
-one request. Active requests share the cache. Use at most four images per
-request. Magic Prompt also uses GPU 0.
+one request. Active requests share the cache. The launcher allows 17 images
+per request so Image Studio can send 16 ordered Qwen references and a separate
+caption target. Pair Studio's Qwen training pairs still use two or three
+references and one target. Magic Prompt also uses GPU 0.
 
 The Ideogram planner sends medium reasoning, temperature 1.0, top_p 0.95, top_k 64
 and seed 17. It supplies the JSON schema to both the API and the model's

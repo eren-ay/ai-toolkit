@@ -17,7 +17,7 @@ MUSE = "http://127.0.0.1:8000"
 UNIT = "muse15-dflash"
 MODEL = "muse"
 CONTEXT = 32768
-MAX_IMAGES = 4
+MAX_IMAGES = 17  # 16 Qwen references plus an optional private caption target.
 LAUNCHER = Path("/ssd1/projects/vllm/serve_muse15_nightly.sh")
 SNAPSHOTS = Path(
     "/ssd1/.cache/huggingface/hub/models--Bzzimmy--Muse-Glimmer-1.5-30B-NVFP4-Uncensored/snapshots"

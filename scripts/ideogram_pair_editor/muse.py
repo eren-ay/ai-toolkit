@@ -13,8 +13,6 @@ from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image, ImageOps
-
 import analysis_cache
 import detail_views
 import garment
@@ -22,6 +20,7 @@ import image_facts
 import muse_server
 import visual_checks
 from muse_server import CONTEXT, MAX_IMAGES, MODEL, MUSE
+from PIL import Image, ImageOps
 
 ROOT = Path(__file__).resolve().parents[2]
 STUDIO = ROOT.parent / "vllm/ideogram-4.6/src/ideogram4"
@@ -750,7 +749,7 @@ def standalone(doc):
 def complete(content, schema, name, tokens):
     # Glimmer uses a shared completion budget for deliberation and final JSON.
     if sum(item.get("type") == "image_url" for item in content) > MAX_IMAGES:
-        raise ValueError("Muse accepts up to four images per request.")
+        raise ValueError(f"Muse accepts up to {MAX_IMAGES} images per request.")
     tokens += 1536
     data = {
         "model": MODEL,

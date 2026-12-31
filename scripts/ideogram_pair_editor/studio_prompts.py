@@ -9,7 +9,7 @@ from urllib.parse import quote
 from urllib.request import urlopen
 
 import muse
-from PIL import Image, ImageDraw, ImageOps
+from PIL import Image, ImageOps
 
 MODES = ("direct", "muse", "magic", "combined")
 
@@ -152,37 +152,6 @@ def notes(path):
     return {}
 
 
-def muse_inputs(files):
-    """Keep image 1 full size. Label secondary views when Muse needs contact sheets."""
-    if len(files) <= muse.MAX_IMAGES:
-        return [muse.photo(f) for f in files], ""
-    parts = [muse.photo(files[0])]
-    for start in range(1, len(files), 3):
-        group = files[start : start + 3]
-        sheet = Image.new(
-            "RGB", (352 * min(2, len(group)), 352 * ((len(group) + 1) // 2)), "#101419"
-        )
-        draw = ImageDraw.Draw(sheet)
-        for offset, path in enumerate(group):
-            x, y = offset % 2 * 352, offset // 2 * 352
-            with Image.open(path) as im:
-                preview = ImageOps.exif_transpose(im).convert("RGB")
-                preview.thumbnail((348, 320), Image.Resampling.LANCZOS)
-                sheet.paste(preview, (x + (352 - preview.width) // 2, y + 30))
-            draw.text(
-                (x + 8, y + 4),
-                f"Image {start + offset + 1}",
-                fill="white",
-                font_size=19,
-            )
-        parts.append(muse.photo(sheet))
-    return parts, (
-        "The first attachment is image 1. Subsequent previews show individually numbered images. "
-        "Use their printed image numbers in the instructions. The labels and grid are only for "
-        "review. The generator receives separate original images. Do not render a collage or labels. "
-    )
-
-
 def draft(mode, case, brief, expansion=None):
     if mode not in MODES:
         raise ValueError("Choose a prompting mode.")
@@ -194,7 +163,7 @@ def draft(mode, case, brief, expansion=None):
             return expansion
     files = case["refs"]
     labels = ", ".join(f"image {i + 1}" for i in range(len(files)))
-    parts, guide = muse_inputs(files)
+    parts = [muse.photo(path) for path in files]
     if case.get("task") == "edit":
         request = f"""Write a standalone Ideogram instruction_caption for an image edit.
 Image 1 is the source to edit. Available images in order: {labels}.
@@ -230,5 +199,5 @@ Scene request: {brief}"""
             "Correct contradictions and drop unsupported changes.\n"
             + muse.compact(expansion)
         )
-    parts.append({"type": "text", "text": guide + request})
+    parts.append({"type": "text", "text": request})
     return validate(muse.complete(parts, muse.SCHEMA, "scene_edit", 1600), len(files))
