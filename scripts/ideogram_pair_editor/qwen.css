@@ -674,3 +674,14 @@ footer i {
     min-height: 36px;
   }
 }
+@media (max-width: 880px) and (min-width: 761px) {
+  header nav {
+    gap: 8px;
+    margin-left: 0;
+    font-size: 12px;
+  }
+  header button {
+    font-size: 12px;
+    padding: 6px;
+  }
+}

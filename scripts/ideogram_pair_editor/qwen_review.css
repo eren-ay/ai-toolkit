@@ -1,0 +1,266 @@
+[hidden] {
+  display: none !important;
+}
+#count,
+.tools,
+.hint,
+#saved,
+#progress,
+.card small {
+  color: var(--muted);
+  font-size: 13px;
+}
+#progress.busy:before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--border);
+  border-top-color: var(--mint);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin-right: 7px;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+#candidates,
+#texts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+#texts {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  line-height: 1.6;
+}
+#texts article {
+  padding: 16px;
+  overflow-wrap: anywhere;
+}
+.tools,
+.choices,
+.stars,
+.refs,
+.cap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tools {
+  padding: 0 0 12px;
+  flex-wrap: wrap;
+}
+.tools b {
+  color: #f1f5fa;
+  margin-right: 8px;
+}
+.tools input {
+  width: 115px;
+  padding: 0;
+  accent-color: var(--mint);
+}
+.tools button {
+  padding: 3px 10px;
+}
+.cap {
+  padding: 10px 12px;
+  justify-content: space-between;
+  font-weight: 600;
+}
+.card,
+.tools,
+#texts article {
+  min-width: 0;
+}
+.card,
+#texts article {
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  overflow: hidden;
+  background: var(--card);
+}
+.truth .cap,
+#texts h3,
+#saved {
+  color: var(--mint);
+}
+.window {
+  height: clamp(300px, min(49vh, 33vw), 720px);
+  overflow: hidden;
+  background: #090c10;
+  touch-action: none;
+  cursor: zoom-in;
+}
+.window img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+.window.move {
+  cursor: grab;
+}
+.window.move:active {
+  cursor: grabbing;
+}
+.rate,
+.support {
+  padding: 10px 12px 12px;
+}
+.stars {
+  gap: 2px;
+  margin-bottom: 8px;
+}
+.stars button {
+  color: #697688;
+  font-size: 23px;
+  background: none;
+  border: none;
+  padding: 0 3px;
+  line-height: 1.3;
+}
+.stars button.on,
+.stars button:hover {
+  color: #f6c675;
+}
+.choices button {
+  flex: 1;
+  padding: 6px 2px;
+}
+.choices .accept[aria-pressed='true'] {
+  background: #19453e;
+  color: #90f4dd;
+  border-color: #5dc5af;
+}
+.choices .reject[aria-pressed='true'] {
+  background: #4b2835;
+  color: #ffb6bf;
+  border-color: #df7b91;
+}
+.rate textarea {
+  width: 100%;
+  display: block;
+  min-height: 48px;
+  height: 52px;
+  margin: 10px 0 0;
+  padding: 6px 8px;
+  font-size: 13px;
+  resize: vertical;
+}
+.refs button {
+  padding: 0;
+  overflow: hidden;
+  width: 58px;
+  height: 70px;
+}
+.refs img {
+  display: block;
+  object-fit: cover;
+  width: 100%;
+  height: 100%;
+}
+.refs {
+  margin: 7px 0;
+}
+.hint {
+  margin: 10px 0 15px;
+}
+#error {
+  color: #ffb6bf;
+}
+#empty {
+  padding: 15vh 8vw;
+  text-align: center;
+  color: var(--muted);
+}
+dialog img {
+  display: block;
+  margin-inline: auto;
+  max-width: 100%;
+  max-height: 80vh;
+  margin-top: 10px;
+}
+dialog::backdrop {
+  background: #000b;
+}
+@media (max-width: 1020px) {
+  #candidates {
+    gap: 6px;
+  }
+  .cap,
+  .rate,
+  .support {
+    padding: 7px;
+  }
+  .cap small {
+    display: none;
+  }
+  .stars button {
+    font-size: 19px;
+  }
+  .choices {
+    gap: 4px;
+  }
+  .choices button {
+    font-size: 12px;
+  }
+  .refs {
+    gap: 3px;
+  }
+  .refs button {
+    height: 57px;
+  }
+  .tools {
+    gap: 6px;
+  }
+  .window {
+    height: 31vw;
+  }
+}
+@media (max-width: 760px) {
+  #candidates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .window {
+    height: min(62vw, 46vh);
+  }
+  #texts {
+    grid-template-columns: 1fr;
+  }
+  #sets {
+    max-width: 47vw;
+  }
+  #progress {
+    width: 100%;
+  }
+  .tools div {
+    width: 100%;
+  }
+  .actions #saved {
+    width: 100%;
+    order: 2;
+  }
+  nav {
+    gap: 12px;
+  }
+  .spacer {
+    display: none;
+  }
+  #count {
+    margin-left: auto;
+  }
+  .actions {
+    gap: 5px;
+  }
+  .bar {
+    min-height: 0;
+  }
+}
+#workspace {
+  display: block;
+}

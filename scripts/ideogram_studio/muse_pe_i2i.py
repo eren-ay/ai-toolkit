@@ -12,18 +12,17 @@ from urllib.request import ProxyHandler, Request, build_opener
 
 from fastapi import HTTPException
 from PIL import Image
-
 from scripts.ideogram_pair_editor import muse_server as server
 
 DEFAULT_PROMPT = (
     Path(__file__).resolve().parents[3]
     / "vllm/qwen-image-2.1/upstream/prompt_rewrite/prompts/system_prompt_edit.txt"
 )
-TAG = re.compile(r"<image(\d+)>", re.I)
-SLOT = re.compile(r"(?<![\w@])(?:@(?:image[ \t]*)?|(?:image|picture)[ \t]+)(\d+)(?!\w)", re.I)
+TAG = re.compile(r"<image(\d+)>", re.IGNORECASE)
+SLOT = re.compile(r"(?<![\w@])(?:@(?:image[ \t]*)?|(?:image|picture)[ \t]+)(\d+)(?!\w)", re.IGNORECASE)
 TARGET = re.compile(
     r"\b(?:target|ground[ -]truth|last|final|private|hidden)\s+"
-    r"(?:image|photo(?:graph)?|picture|reference)\b", re.I
+    r"(?:image|photo(?:graph)?|picture|reference)\b", re.IGNORECASE
 )
 
 
@@ -72,7 +71,7 @@ def validate_caption(text, count, training):
     validate_tags(text, count)
     if training:
         ordinal = ("second", "third", "fourth")[count - 1]
-        mention = re.search(rf"\b{ordinal} (?:image|photo(?:graph)?|picture|reference)\b", text, re.I)
+        mention = re.search(rf"\b{ordinal} (?:image|photo(?:graph)?|picture|reference)\b", text, re.IGNORECASE)
         if (TARGET.search(text) or mention or "reference target" in text.lower()
                 or any(int(n) > count for n in SLOT.findall(text))):
             raise ValueError("Muse mentioned the private target. Retry before using this caption.")
@@ -102,7 +101,8 @@ def parse_reply(response, count, training):
     return doc
 
 
-def rewrite(prompt, images, seed, prepare_gpu, progress, *, target=None):
+def payload_for(prompt, images, seed, *, target=None, emphasis=""):
+    """Build one independent request. GPU ownership belongs to the caller."""
     instruction = instruction_for(len(images), prompt, target is not None)
     path = Path(os.environ.get("QWEN_PE_I2I_PROMPT", DEFAULT_PROMPT))
     try:
@@ -111,18 +111,32 @@ def rewrite(prompt, images, seed, prepare_gpu, progress, *, target=None):
         raise ValueError("Set QWEN_PE_I2I_PROMPT to Qwen's system_prompt_edit.txt.") from exc
     if not system:
         raise ValueError("Qwen's PE-I2I system prompt is empty.")
-    progress(0.04, desc="Preparing Muse inputs")
+    if emphasis:
+        instruction += " " + emphasis
     content = [image_part(image) for image in images]
     if target is not None:
         content.append(image_part(target))
     content.append({"type": "text", "text": instruction})
-    payload = {
+    return {
         "model": server.MODEL,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}],
         "seed": seed or 0, "temperature": 1.0, "top_k": 20, "top_p": 0.95,
-        "presence_penalty": 0.0, "max_tokens": 24000,
+        "presence_penalty": 0.0, "max_tokens": 8192,
         "chat_template_kwargs": {"reasoning_effort": "medium"},
     }
+
+
+def complete(payload, count, training):
+    request = Request(server.MUSE + "/v1/chat/completions", data=json.dumps(payload).encode(),
+                      headers={"Content-Type": "application/json"})
+    with build_opener(ProxyHandler({})).open(request, timeout=600) as response:
+        raw = json.load(response)
+    return parse_reply(raw, count, training), raw.get("usage", {})
+
+
+def rewrite(prompt, images, seed, prepare_gpu, progress, *, target=None):
+    progress(0.04, desc="Preparing Muse inputs")
+    payload = payload_for(prompt, images, seed, target=target)
 
     def release():
         progress(0.10, desc="Freeing GPU memory for Muse")
@@ -140,10 +154,7 @@ def rewrite(prompt, images, seed, prepare_gpu, progress, *, target=None):
                 raise ValueError("Muse is busy. Wait for the current request to finish.")
             progress(0.36, desc="Muse · writing training caption" if target is not None
                      else "Muse · rewriting the edit with PE-I2I")
-            request = Request(server.MUSE + "/v1/chat/completions", data=json.dumps(payload).encode(),
-                              headers={"Content-Type": "application/json"})
-            with build_opener(ProxyHandler({})).open(request, timeout=600) as response:
-                return parse_reply(json.load(response), len(images), target is not None)
+            return complete(payload, len(images), target is not None)[0]
     except HTTPException as exc:
         raise ValueError(exc.detail) from exc
     except (OSError, subprocess.SubprocessError, json.JSONDecodeError) as exc:

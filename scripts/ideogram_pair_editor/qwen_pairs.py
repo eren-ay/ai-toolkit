@@ -460,6 +460,9 @@ class Caption(BaseModel, extra="forbid"):
 
 def install(app, work, source, inventory):
     lib = Library(work, source, inventory)
+    import qwen_review
+
+    qwen_review.install(app, lib)
     here = Path(__file__).parent
 
     @app.get("/qwen.js")

@@ -5,5 +5,5 @@ set -euo pipefail
 export MUSE_DFLASH=1
 export PYTORCH_ALLOC_CONF=expandable_segments:True
 exec /ssd1/projects/vllm/serve_muse15_nightly.sh \
-    --max-model-len 131072 --max-num-batched-tokens 1024 \
+    --max-model-len 32768 --max-num-seqs 16 --max-num-batched-tokens 4096 \
     --gpu-memory-utilization 0.66 --kv-cache-memory-bytes 4294967296

@@ -44,6 +44,36 @@ The library, captions, history, exports and optional reference crops live in
    the dataset settings and `manifest.json` records source hashes and provenance.
    Training is a separate step.
 
+## Qwen Turbo blind review
+
+Open [Blind review](http://127.0.0.1:8676/qwen/review) from the Qwen workspace.
+**Run / resume** processes all eligible Char 5 pairs, skipping evaluation photos.
+The worker keeps the same ordered references, optional first-reference portrait,
+target-shaped 1 MP canvas and seed 0 for every candidate in a set.
+
+1. Muse drafts three PE-I2I instructions per pair with different emphasis on the
+   scene, identity and composition. Only Muse sees the target. All missing drafts
+   finish before the worker releases Muse. Each request allows 8,192 output tokens
+   with temperature 1.0, top-p 0.95 and top-k 20.
+2. Qwen Image 2.1 Turbo renders the instructions directly with the eight-step
+   Euler schedule and CFG 1. The shared ComfyUI worker on port 8190 must be
+   running with `qwen-image-2.1-turbo-fp8.safetensors`,
+   `qwen3vl_8b_int8_convrot.safetensors` and `qwen_image_2.1_vae_bf16.safetensors`.
+   The local FP8 checkpoint is a community quantization of Qwen's Turbo release.
+   A render-only resume reuses saved drafts without starting Muse.
+3. Each finished set appears alongside the ground truth. Click an image to zoom,
+   drag to pan all four views together, or click a reference to inspect the input.
+   Mark **Accept** or **Reject** for each candidate. Multiple accepts and zero
+   accepts are both valid. Stars and notes are optional. Choices save as a draft
+   until **Finish rating** or **Finish & next**. Finish the set to unlock
+   **Reveal prompts**. No automatic scores or training approvals are applied.
+
+The private directory `qwen-studio/char-5/turbo-review-v1` records the queue
+and batch progress. Each pair's `set.json` stores the persistent randomized order
+for A, B and C. Its `review.json` stores the votes in that order. The three
+caption files and their matching image and workflow files are separate from
+the original pair history. Resume preserves completed candidates and votes.
+
 ## Ideogram 4.6
 
 The [Ideogram workspace](http://127.0.0.1:8676/ideogram) and [Descriptions](http://127.0.0.1:8676/descriptions)
@@ -276,11 +306,12 @@ unusual lighting by eye. These measurements do not change saved selections.
 Pair Studio shares the user service `muse15-dflash` on GPU 0. It serves Muse
 Glimmer 1.5 30B NVFP4 and DFlash-2 via vLLM at `http://127.0.0.1:8000/v1`
 as `muse`. The launcher calls `/ssd1/projects/vllm/serve_muse15_nightly.sh`
-with a 4 GiB KV cache and 1024 prefill tokens per batch. The 131,072-token
-limit includes input and output for one request. Active requests share the
-cache. Use at most four images per request. Magic Prompt also uses GPU 0.
+with a 4 GiB KV cache, up to 4,096 tokens per scheduler batch and up to 16
+concurrent sequences. The 32,768-token limit includes input and output for
+one request. Active requests share the cache. Use at most four images per
+request. Magic Prompt also uses GPU 0.
 
-Pair Studio sends medium reasoning, temperature 1.0, top_p 0.95, top_k 64
+The Ideogram planner sends medium reasoning, temperature 1.0, top_p 0.95, top_k 64
 and seed 17. It supplies the JSON schema to both the API and the model's
 template, validates the final answer and retries invalid JSON once. Previous
 image observations are kept separate from this model's cache.

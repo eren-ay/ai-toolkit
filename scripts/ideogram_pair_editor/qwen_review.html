@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Blind review · Pair Studio</title>
+    <link rel="stylesheet" href="/qwen.css" />
+    <link rel="stylesheet" href="/qwen_review.css" />
+    <script defer src="/qwen_review.js"></script>
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="/"><img src="/favicon.ico" width="30" alt="" />Pair Studio</a>
+      <nav>
+        <a href="/">Qwen 2.1</a><a href="/qwen/review" aria-current="page">Blind review</a
+        ><a href="/descriptions">Descriptions</a>
+      </nav>
+      <span class="spacer"></span><span id="count"></span>
+    </header>
+    <main>
+      <div class="bar">
+        <strong>Char 5</strong>
+        <div class="switch">
+          <button id="prev" aria-label="Previous set">‹</button>
+          <select id="sets" aria-label="Select pair"></select>
+          <button id="next" aria-label="Next set">›</button>
+        </div>
+        <button id="todo">Next unrated</button>
+        <span class="spacer"></span>
+        <span id="progress" role="status"></span>
+        <button id="run" hidden>Run / resume</button>
+      </div>
+      <div id="error" role="alert"></div>
+      <div id="empty" hidden>Each set appears here when all three images are ready.</div>
+      <section id="workspace" hidden>
+        <div class="tools">
+          <div><b>Qwen 2.1 Turbo</b> <span id="meta"></span></div>
+          <span class="spacer"></span>
+          <label for="scale">Linked zoom</label>
+          <input id="scale" type="range" min="1" max="6" value="1" step=".1" />
+          <button id="fit">Fit</button>
+        </div>
+        <div id="candidates"></div>
+        <div class="bar actions">
+          <button id="reject">Reject all</button>
+          <button id="prompts" disabled>Reveal prompts</button>
+          <span class="spacer"></span>
+          <span id="saved" role="status"></span>
+          <button id="finish">Finish rating</button>
+          <button class="primary" id="advance">Finish &amp; next</button>
+        </div>
+        <div id="texts" hidden></div>
+        <p class="hint">
+          Accept any number of images. Stars and notes are optional. Choices save locally and stay
+          separate from caption approvals.
+        </p>
+      </section>
+    </main>
+    <dialog id="referencePreview"><button id="close">Close</button><img alt="Reference" /></dialog>
+  </body>
+</html>
